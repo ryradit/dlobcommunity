@@ -75,11 +75,10 @@ export default function CikupaTeamOptimizerPage() {
   async function fetchPlayerStats() {
     setLoading(true);
     try {
-      // Get all DLBC profiles excluding test accounts
+      // Get all community profiles excluding test accounts
       const { data: profiles } = await supabase
         .from('profiles')
         .select('id, full_name, is_test_account, branch_id')
-        .eq('branch_id', BRANCH_ID)
         .order('full_name');
 
       if (!profiles) return;
