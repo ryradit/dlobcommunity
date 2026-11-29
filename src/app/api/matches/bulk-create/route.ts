@@ -25,12 +25,19 @@ async function getOrCreatePlayerProfile(supabase: any, name: string, targetBranc
   // 1. Lookup by name (case-insensitive)
   const { data: existing } = await supabase
     .from('profiles')
-    .select('id, full_name, is_payment_exempt, phone, email, branch_id')
+    .select('id, full_name, is_payment_exempt, phone, email, branch_id, can_switch_branch')
     .ilike('full_name', cleanName)
     .limit(1)
     .maybeSingle();
 
   if (existing) {
+    if (targetBranchId === 'dlob-cikupa' && !existing.can_switch_branch) {
+      await supabase
+        .from('profiles')
+        .update({ can_switch_branch: true, is_active: true })
+        .eq('id', existing.id);
+      existing.can_switch_branch = true;
+    }
     return existing;
   }
 
@@ -40,12 +47,19 @@ async function getOrCreatePlayerProfile(supabase: any, name: string, targetBranc
 
   const { data: existingByEmail } = await supabase
     .from('profiles')
-    .select('id, full_name, is_payment_exempt, phone, email, branch_id')
+    .select('id, full_name, is_payment_exempt, phone, email, branch_id, can_switch_branch')
     .eq('email', email)
     .limit(1)
     .maybeSingle();
 
   if (existingByEmail) {
+    if (targetBranchId === 'dlob-cikupa' && !existingByEmail.can_switch_branch) {
+      await supabase
+        .from('profiles')
+        .update({ can_switch_branch: true, is_active: true })
+        .eq('id', existingByEmail.id);
+      existingByEmail.can_switch_branch = true;
+    }
     return existingByEmail;
   }
 
@@ -62,7 +76,7 @@ async function getOrCreatePlayerProfile(supabase: any, name: string, targetBranc
     if (authError && (authError.message?.includes('already been registered') || authError.message?.includes('already exists'))) {
       const { data: userByEmail } = await supabase
         .from('profiles')
-        .select('id, full_name, is_payment_exempt, phone, email, branch_id')
+        .select('id, full_name, is_payment_exempt, phone, email, branch_id, can_switch_branch')
         .eq('email', email)
         .maybeSingle();
       if (userByEmail) return userByEmail;
@@ -79,7 +93,7 @@ async function getOrCreatePlayerProfile(supabase: any, name: string, targetBranc
 
       await supabase
         .from('profiles')
-        .update({ branch_id: targetBranchId })
+        .update({ branch_id: targetBranchId, can_switch_branch: true })
         .eq('id', userId);
 
       return {
@@ -89,6 +103,7 @@ async function getOrCreatePlayerProfile(supabase: any, name: string, targetBranc
         phone: null,
         email,
         branch_id: targetBranchId,
+        can_switch_branch: true,
       };
     }
   } catch (err) {

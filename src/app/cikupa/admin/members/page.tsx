@@ -40,6 +40,7 @@ interface Member {
   is_payment_exempt?: boolean;
   is_test_account?: boolean;
   branch_id?: string;
+  can_switch_branch?: boolean;
 }
 
 export default function CikupaAdminMembersPage() {
@@ -853,12 +854,16 @@ export default function CikupaAdminMembersPage() {
         if (filterRole === 'branch_admin' && member.role !== 'branch_admin') return false;
         if (filterRole === 'member' && (member.role === 'admin' || member.role === 'branch_admin')) return false;
 
-        // Branch filter: DLBC admin can ONLY see DLBC members
+        // Branch filter: include DLBC members and dual-branch members
         const mBranch = member.branch_id || 'dlob-pusat';
         if (!canViewAllBranches) {
-          if (mBranch !== BRANCH_ID) return false;
+          if (mBranch !== BRANCH_ID && !member.can_switch_branch) return false;
         } else if (filterBranch !== 'all') {
-          if (mBranch !== filterBranch) return false;
+          if (filterBranch === 'dlob-cikupa') {
+            if (mBranch !== 'dlob-cikupa' && !member.can_switch_branch) return false;
+          } else if (filterBranch === 'dlob-pusat') {
+            if (mBranch !== 'dlob-pusat' && !member.can_switch_branch) return false;
+          }
         }
 
         // Status filter
@@ -896,10 +901,10 @@ export default function CikupaAdminMembersPage() {
 
   // Scoped stats based on filterBranch
   const scopedMembers = !canViewAllBranches
-    ? realMembers.filter(m => (m.branch_id || 'dlob-pusat') === BRANCH_ID)
+    ? realMembers.filter(m => (m.branch_id || 'dlob-pusat') === BRANCH_ID || m.can_switch_branch)
     : filterBranch === 'all'
     ? realMembers
-    : realMembers.filter(m => (m.branch_id || 'dlob-pusat') === filterBranch);
+    : realMembers.filter(m => (m.branch_id || 'dlob-pusat') === filterBranch || m.can_switch_branch);
 
   const stats = {
     total: scopedMembers.length,
@@ -908,7 +913,9 @@ export default function CikupaAdminMembersPage() {
     branchAdmins: scopedMembers.filter(m => m.role === 'branch_admin').length,
     tempCount: members.filter(m => {
       const mBranch = m.branch_id || 'dlob-pusat';
-      const matchBranch = !canViewAllBranches ? mBranch === BRANCH_ID : (filterBranch === 'all' || mBranch === filterBranch);
+      const matchBranch = !canViewAllBranches
+        ? ((mBranch === BRANCH_ID) || Boolean(m.can_switch_branch))
+        : (filterBranch === 'all' || mBranch === filterBranch || Boolean(m.can_switch_branch));
       return matchBranch && m.email?.endsWith('@temp.dlob.local');
     }).length,
   };
@@ -1343,11 +1350,13 @@ export default function CikupaAdminMembersPage() {
                           </span>
                         )}
                         <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium border ${
-                          member.branch_id === 'dlob-cikupa'
+                          member.can_switch_branch
+                            ? 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20 font-semibold'
+                            : member.branch_id === 'dlob-cikupa'
                             ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
                             : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-white/10'
-                        }`} title={member.branch_id === 'dlob-cikupa' ? 'Cabang DLBC (Cikupa)' : 'Cabang DLOB Pusat'}>
-                          {member.branch_id === 'dlob-cikupa' ? 'DLBC' : 'Pusat'}
+                        }`} title={member.can_switch_branch ? 'Dual Cabang (DLOB + DLBC)' : member.branch_id === 'dlob-cikupa' ? 'Cabang DLBC (Cikupa)' : 'Cabang DLOB Pusat'}>
+                          {member.can_switch_branch ? 'DLOB + DLBC' : member.branch_id === 'dlob-cikupa' ? 'DLBC' : 'Pusat'}
                         </span>
 
                         {member.is_payment_exempt && (

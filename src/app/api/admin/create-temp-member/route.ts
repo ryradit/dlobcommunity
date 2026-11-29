@@ -34,12 +34,18 @@ export async function POST(request: NextRequest) {
     // Check if already exists - check by name or email
     const { data: existing } = await supabaseAdmin
       .from('profiles')
-      .select('id, full_name, branch_id')
+      .select('id, full_name, branch_id, can_switch_branch')
       .or(`full_name.ilike.${name},email.eq.${email}`)
       .limit(1)
       .maybeSingle();
 
     if (existing) {
+      if (targetBranch === 'dlob-cikupa' && !existing.can_switch_branch) {
+        await supabaseAdmin
+          .from('profiles')
+          .update({ can_switch_branch: true, is_active: true })
+          .eq('id', existing.id);
+      }
       return NextResponse.json({ id: existing.id, full_name: existing.full_name, existed: true });
     }
 
@@ -95,8 +101,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `Failed to create profile: ${updateError.message}` }, { status: 500 });
     }
 
-    // Ensure branch_id, test account flag, and extra profile info are set
-    const updateFields: Record<string, any> = { branch_id: targetBranch };
+    // Ensure branch_id, test account flag, dual-branch capability, and extra profile info are set
+    const updateFields: Record<string, any> = { branch_id: targetBranch, can_switch_branch: true };
     if (body.phone) updateFields.phone = body.phone.trim();
     if (body.playing_level) updateFields.playing_level = body.playing_level;
     if (typeof body.is_test_account === 'boolean') updateFields.is_test_account = body.is_test_account;

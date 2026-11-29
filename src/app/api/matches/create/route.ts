@@ -149,6 +149,56 @@ export async function POST(request: NextRequest) {
       console.warn('[API Matches Create] Warning: failed to recalculate attendance fees:', recalcErr);
     }
 
+    // When matches are inputted in DLBC, ensure all players are registered as dual-branch members
+    // so they are recognized in Kelola Anggota DLBC and part of both cabang
+    if (targetBranch === 'dlob-cikupa') {
+      for (const playerName of cleanPlayers) {
+        try {
+          const { data: existingProfile } = await supabaseAdmin
+            .from('profiles')
+            .select('id, full_name, branch_id, can_switch_branch')
+            .ilike('full_name', playerName)
+            .limit(1)
+            .maybeSingle();
+
+          if (existingProfile) {
+            if (!existingProfile.can_switch_branch) {
+              await supabaseAdmin
+                .from('profiles')
+                .update({ can_switch_branch: true, is_active: true })
+                .eq('id', existingProfile.id);
+            }
+          } else {
+            // Auto create profile for brand new player
+            const slug = playerName.toLowerCase().replace(/\s+/g, '.');
+            const email = `${slug}@temp.dlob.local`;
+            const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+              email,
+              password: 'Dlob2026!',
+              email_confirm: true,
+              user_metadata: { full_name: playerName, branch_id: targetBranch },
+            });
+
+            if (!authError && authData?.user) {
+              await supabaseAdmin.rpc('update_profile_safe', {
+                p_id: authData.user.id,
+                p_full_name: playerName,
+                p_email: email,
+                p_role: 'member',
+                p_is_active: true,
+              });
+              await supabaseAdmin
+                .from('profiles')
+                .update({ branch_id: targetBranch, can_switch_branch: true })
+                .eq('id', authData.user.id);
+            }
+          }
+        } catch (syncErr) {
+          console.warn('[API Matches Create] Profile branch sync warning:', playerName, syncErr);
+        }
+      }
+    }
+
     return NextResponse.json({
       success: true,
       match,
