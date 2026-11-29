@@ -70,8 +70,8 @@ export default function CikupaAdminMembersPage() {
   };
 
   const userEmail = (user?.email || '').toLowerCase().trim();
-  // Only Super Admin (Adit) and Dual Admin (Wahyu) are granted permission to view all branches
-  const canViewAllBranches = isSuperAdmin || userEmail.includes('ryradit') || userEmail === 'dlob.official.tng@gmail.com';
+  // Super Admin (Adit), Dual Admin (Wahyu), and Branch Admin (Edi) can view and filter branches
+  const canViewAllBranches = isSuperAdmin || isBranchAdmin || userEmail.includes('ryradit') || userEmail === 'dlob.official.tng@gmail.com' || userEmail === 'ediamartha@yahoo.com';
 
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
@@ -376,13 +376,13 @@ export default function CikupaAdminMembersPage() {
             .order('created_at', { ascending: false });
 
           if (!canViewAllBranches) {
-            query = query.eq('branch_id', BRANCH_ID);
+            query = query.or(`branch_id.eq.${BRANCH_ID},branch_id.is.null`);
           }
 
           const result = await query;
           return result;
         },
-        30000
+        10000
       );
       
       if (profilesResult && (profilesResult as any).data) {
