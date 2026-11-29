@@ -32,6 +32,11 @@ DLOB Community memiliki 2 cabang utama yang aktif menyelenggarakan mabar rutin:
    - Tujuan: Memfasilitasi pemain badminton di area Cikupa, Bitung, Pasir Jaya, dan sekitarnya.
    - Terintegrasi App DLOB: Data match, statistik win rate, skor, dan leaderboard tersinkronisasi penuh dengan platform DLOB Community.
 
+3. ANGGOTA LINTAS CABANG (CROSS-BRANCH MEMBERSHIP & ATTENDANCE):
+   - Member komunitas yang terdaftar di DLOB Pusat maupun DLBC Cikupa (misal: Abdul, Wahyu, Edi, dsb.) dapat bermain di kedua cabang.
+   - Admin di kedua cabang (DLOB Pusat maupun DLBC Cikupa) dapat memilih seluruh member komunitas terdaftar dari kedua cabang saat menginput pertandingan manual.
+   - Riwayat pertandingan, statistik win rate, dan tagihan tercatat rapi sesuai cabang tempat pertandingan dilaksanakan.
+
 ────────────────────────────────────────
 💰 BIAYA PERTANDINGAN & RINCIAN PER CABANG
 ────────────────────────────────────────
@@ -550,6 +555,7 @@ Contoh pertanyaan yang memicu get_revenue_summary:
 - Cabang terdaftar:
   1. DLOB Pusat (GOR Badminton Wisma Harapan, Tangerang Kota — Sabtu malam)
   2. DLBC Cikupa (GOR Galaxi Cikupa — Jumat malam)
+- Keanggotaan & Input Match Lintas Cabang: Member terdaftar di DLOB Pusat maupun DLBC Cikupa (seperti Abdul, Wahyu, Edi, dsb.) dapat bertanding di kedua cabang. Form input manual match di admin pembayaran (/cikupa/admin/pembayaran dan /admin/pembayaran) menyediakan seluruh daftar member komunitas aktif dari kedua cabang tanpa terkecualikan.
 - Buat akun member baru: Admin Panel → Manajemen Akun → Buat Akun
 - Akun temp (sementara): bisa dibuat langsung dari halaman input pertandingan
   untuk pemain tamu/belum punya akun (email: nama@temp.dlob.local)
@@ -730,6 +736,12 @@ Contoh DLOB Pusat:
 → Jika tidak punya membership: + Rp 18.000 attendance = total Rp 40.500
 → Jika punya membership aktif: cukup bayar kok saja (Rp 22.500)
 → Jika VIP/Gratis: semua Rp 0
+
+────────────────────────────────────────
+🏸 BERMAIN DI KEDUA CABANG (DLOB PUSAT & DLBC CIKUPA)
+────────────────────────────────────────
+- Member bebas hadir dan bermain di mabar DLOB Pusat (Sabtu malam) maupun DLBC Cikupa (Jumat malam).
+- Profil dan akun member terdaftar di kedua cabang. Riwayat pertandingan dan tagihan otomatis tercatat sesuai cabang tempat member bermain.
 
 ────────────────────────────────────────
 🎽 STORE & JERSEY OFFICIAL DLOB

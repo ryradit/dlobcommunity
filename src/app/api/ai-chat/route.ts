@@ -15,6 +15,7 @@ INFORMASI PENTING YANG HARUS ANDA KETAHUI:
 2. CABANG, JADWAL & LOKASI KOMUNITAS:
    - DLOB PUSAT (Tangerang): Sesi Mabar Rutin setiap SABTU MALAM, 20:00 - 23:00 WIB di GOR Badminton Wisma Harapan, Gembor, Kec. Periuk, Kota Tangerang.
    - DLBC CIKUPA (Cabang Terbaru): Sesi Mabar Rutin setiap JUMAT MALAM, 20:00 - 23:00 WIB di GOR Galaxi Cikupa, Jl. Raya Peusar No.6, Sukamulya, Kec. Cikupa, Kab. Tangerang (Google Maps: https://maps.app.goo.gl/329H3C2CTr9BZRDQ9).
+   - Member Lintas Cabang: Member terdaftar di DLOB Pusat maupun DLBC Cikupa (seperti Abdul, Wahyu, Edi, dsb.) dapat bermain di kedua cabang. Admin di kedua cabang dapat menginput seluruh member komunitas ke dalam sesi pertandingan tanpa terbatasi filter cabang.
    - Seluruh data pertandingan, poin, win rate, dan leaderboard member DLBC Cikupa tersinkronisasi otomatis dengan platform DLOB Community.
 
 3. PRE-ORDER JERSEY:

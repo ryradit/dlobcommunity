@@ -87,7 +87,7 @@ export default function CikupaAdminPembayaranPage() {
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const [matches, setMatches] = useState<Match[]>([]);
   const [matchMembers, setMatchMembers] = useState<Record<string, MatchMember[]>>({});
-  const [allMembers, setAllMembers] = useState<Array<{ id: string; name: string }>>([]);
+  const [allMembers, setAllMembers] = useState<Array<{ id: string; name: string; branch_id?: string }>>([]);
   const [newMemberInputs, setNewMemberInputs] = useState<Record<string, string>>({});
   const [creatingMember, setCreatingMember] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
@@ -217,7 +217,6 @@ export default function CikupaAdminPembayaranPage() {
         supabase
           .from('profiles')
           .select('id, full_name, email, is_payment_exempt, branch_id')
-          .or(`branch_id.eq.${BRANCH_ID},branch_id.is.null`)
           .order('full_name', { ascending: true }),
 
         getBranchPricing(supabase, BRANCH_ID),
@@ -231,6 +230,7 @@ export default function CikupaAdminPembayaranPage() {
       const fetchedMatches: Match[] = matchesRes.data || [];
       setMatches(fetchedMatches);
 
+      let fetchedMmData: MatchMember[] = [];
       if (fetchedMatches.length > 0) {
         const matchIds = fetchedMatches.map(m => m.id);
         const { data: membersData, error: mmError } = await supabase
@@ -239,6 +239,7 @@ export default function CikupaAdminPembayaranPage() {
           .in('match_id', matchIds);
 
         if (!mmError && membersData) {
+          fetchedMmData = membersData;
           const membersMap: Record<string, MatchMember[]> = {};
           membersData.forEach((mm: MatchMember) => {
             if (!membersMap[mm.match_id]) membersMap[mm.match_id] = [];
@@ -251,11 +252,29 @@ export default function CikupaAdminPembayaranPage() {
       }
 
       if (!profilesRes.error && profilesRes.data) {
-        setAllMembers(
-          profilesRes.data
-            .map(p => ({ id: p.id, name: p.full_name || p.email?.split('@')[0] || 'Member' }))
-            .filter(m => m.name.trim() !== '')
-        );
+        const memberList: Array<{ id: string; name: string; branch_id?: string }> = [];
+        const seenNames = new Set<string>();
+
+        profilesRes.data.forEach(p => {
+          const name = (p.full_name || p.email?.split('@')[0] || '').trim();
+          if (name && !seenNames.has(name.toLowerCase())) {
+            seenNames.add(name.toLowerCase());
+            memberList.push({ id: p.id, name, branch_id: p.branch_id });
+          }
+        });
+
+        // Also merge any member names found in match_members that might not have a profile record yet
+        fetchedMmData.forEach((mm: MatchMember) => {
+          const name = (mm.member_name || '').trim();
+          if (name && !seenNames.has(name.toLowerCase())) {
+            seenNames.add(name.toLowerCase());
+            memberList.push({ id: mm.id, name, branch_id: mm.branch_id });
+          }
+        });
+
+        memberList.sort((a, b) => a.name.localeCompare(b.name));
+        setAllMembers(memberList);
+
         const exemptSet = new Set<string>();
         profilesRes.data.forEach(p => {
           if (p.is_payment_exempt) exemptSet.add((p.full_name || '').toLowerCase());
@@ -278,6 +297,15 @@ export default function CikupaAdminPembayaranPage() {
   async function createTempMemberInline(memberKey: string) {
     const name = newMemberInputs[memberKey]?.trim();
     if (!name) return;
+
+    // Fast path: Check if name already exists in allMembers (case-insensitive)
+    const existingInLocal = allMembers.find(m => m.name.toLowerCase() === name.toLowerCase());
+    if (existingInLocal) {
+      setNewMatch(prev => ({ ...prev, [memberKey]: existingInLocal.name }));
+      setNewMemberInputs(prev => ({ ...prev, [memberKey]: '' }));
+      return;
+    }
+
     setCreatingMember(prev => ({ ...prev, [memberKey]: true }));
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -294,10 +322,19 @@ export default function CikupaAdminPembayaranPage() {
         alert(data.error);
         return;
       }
-      if (!data.existed) {
-        setAllMembers(prev => [...prev, { id: data.id, name: data.full_name }].sort((a, b) => a.name.localeCompare(b.name)));
-      }
-      setNewMatch(prev => ({ ...prev, [memberKey]: data.full_name }));
+
+      const memberFullName = data.full_name || name;
+      const memberId = data.id || `temp-${Date.now()}`;
+
+      // Always guarantee member is in allMembers, whether newly created or already existed
+      setAllMembers(prev => {
+        if (prev.some(m => m.name.toLowerCase() === memberFullName.toLowerCase())) {
+          return prev;
+        }
+        return [...prev, { id: memberId, name: memberFullName, branch_id: BRANCH_ID }].sort((a, b) => a.name.localeCompare(b.name));
+      });
+
+      setNewMatch(prev => ({ ...prev, [memberKey]: memberFullName }));
       setNewMemberInputs(prev => ({ ...prev, [memberKey]: '' }));
     } catch (e: any) {
       alert(e?.message || 'Gagal membuat member baru');
@@ -1661,44 +1698,63 @@ export default function CikupaAdminPembayaranPage() {
               </div>
 
               {/* 4 Players Selection */}
-              <div className="space-y-2.5">
-                <label className="text-xs font-semibold text-zinc-300 block">4 Pemain (Ganda)</label>
-                {(['member1', 'member2', 'member3', 'member4'] as const).map((key, idx) => (
-                  <div key={key} className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="w-5 text-xs font-bold text-zinc-500">{idx + 1}.</span>
-                      <select
-                        value={newMatch[key]}
-                        onChange={e => setNewMatch({ ...newMatch, [key]: e.target.value })}
-                        className="flex-1 px-3 py-2 bg-zinc-800 border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
-                      >
-                        <option value="">-- Pilih Pemain --</option>
-                        {allMembers.map(m => (
-                          <option key={m.id} value={m.name}>{m.name}</option>
-                        ))}
-                      </select>
-                    </div>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-zinc-300">4 Pemain (Ganda)</label>
+                  <span className="text-[10px] text-zinc-400">Semua member DLBC &amp; DLOB Pusat dapat dipilih</span>
+                </div>
+                {(['member1', 'member2', 'member3', 'member4'] as const).map((key, idx) => {
+                  const currentValue = newMatch[key];
+                  const isCurrentInList = allMembers.some(m => m.name.toLowerCase() === (currentValue || '').toLowerCase());
 
-                    {/* Inline Add New Member */}
-                    <div className="flex items-center gap-2 pl-7">
-                      <input
-                        type="text"
-                        placeholder="Atau ketik nama baru..."
-                        value={newMemberInputs[key] || ''}
-                        onChange={e => setNewMemberInputs({ ...newMemberInputs, [key]: e.target.value })}
-                        className="flex-1 px-2.5 py-1 bg-zinc-950 border border-white/10 rounded-lg text-[11px] text-zinc-300 placeholder-zinc-600 focus:outline-none focus:border-emerald-500"
-                      />
-                      <button
-                        type="button"
-                        disabled={creatingMember[key] || !newMemberInputs[key]?.trim()}
-                        onClick={() => createTempMemberInline(key)}
-                        className="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 disabled:opacity-50 text-[11px] font-bold rounded-lg border border-emerald-500/30 transition-colors"
-                      >
-                        {creatingMember[key] ? '...' : '+ Tambah'}
-                      </button>
+                  return (
+                    <div key={key} className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 text-xs font-bold text-zinc-500">{idx + 1}.</span>
+                        <select
+                          value={currentValue}
+                          onChange={e => setNewMatch({ ...newMatch, [key]: e.target.value })}
+                          className="flex-1 px-3 py-2 bg-zinc-800 border border-white/10 rounded-xl text-xs text-white focus:outline-none focus:border-emerald-500"
+                        >
+                          <option value="">-- Pilih Pemain --</option>
+                          {currentValue && !isCurrentInList && (
+                            <option value={currentValue}>{currentValue}</option>
+                          )}
+                          {allMembers.map(m => (
+                            <option key={m.id} value={m.name}>
+                              {m.name} {m.branch_id === 'dlob-pusat' ? '(DLOB Pusat)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Inline Add New Member */}
+                      <div className="flex items-center gap-2 pl-7">
+                        <input
+                          type="text"
+                          placeholder="Atau ketik nama pemain (DLOB/DLBC)..."
+                          value={newMemberInputs[key] || ''}
+                          onChange={e => setNewMemberInputs({ ...newMemberInputs, [key]: e.target.value })}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              createTempMemberInline(key);
+                            }
+                          }}
+                          className="flex-1 px-2.5 py-1 bg-zinc-950 border border-white/10 rounded-lg text-[11px] text-zinc-300 placeholder-zinc-600 focus:outline-none focus:border-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={creatingMember[key] || !newMemberInputs[key]?.trim()}
+                          onClick={() => createTempMemberInline(key)}
+                          className="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 disabled:opacity-50 text-[11px] font-bold rounded-lg border border-emerald-500/30 transition-colors"
+                        >
+                          {creatingMember[key] ? '...' : '+ Pilih / Tambah'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="bg-zinc-800/60 p-3 rounded-xl border border-white/5 text-[11px] text-zinc-400 space-y-1">
