@@ -40,11 +40,19 @@ export default function CikupaAdminKeuanganPage() {
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const [submitting, setSubmitting] = useState(false);
 
+  const getLocalTodayStr = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
   const [formData, setFormData] = useState({
     category: 'court_rent' as 'court_rent' | 'shuttlecock' | 'others',
     nama: '',
     jumlah: '',
-    tanggal: new Date().toISOString().split('T')[0],
+    tanggal: getLocalTodayStr(),
     catatan: ''
   });
 
@@ -57,78 +65,26 @@ export default function CikupaAdminKeuanganPage() {
   const fetchData = useCallback(async (targetDate: Date) => {
     try {
       setLoading(true);
-      const targetMonthStr = targetDate.toISOString().split('T')[0];
-      const monthStart = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1).toISOString().split('T')[0];
-      const monthEnd = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0).toISOString().split('T')[0];
+      const year = targetDate.getFullYear();
+      const month = targetDate.getMonth() + 1;
 
-      // Try RPC get_monthly_keuangan_by_branch first
-      let summaryResult: MonthlySummary | null = null;
-      const { data: rpcData, error: rpcError } = await supabase
-        .rpc('get_monthly_keuangan_by_branch', {
-          target_month: targetMonthStr,
-          p_branch_id: BRANCH_ID,
-        });
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(
+        `/api/admin/keuangan?branch_id=${BRANCH_ID}&year=${year}&month=${month}`,
+        {
+          headers: {
+            Authorization: `Bearer ${session?.access_token || ''}`,
+          },
+        }
+      );
 
-      if (!rpcError && rpcData && rpcData.length > 0) {
-        summaryResult = rpcData[0];
-      } else {
-        // Fallback: Compute directly from tables for DLBC (Shuttlecock + Attendance fee)
-        const [matchRes, expRes] = await Promise.all([
-          supabase
-            .from('match_members')
-            .select('total_amount, paid_at')
-            .eq('branch_id', BRANCH_ID)
-            .eq('payment_status', 'paid')
-            .gte('paid_at', `${monthStart}T00:00:00Z`)
-            .lte('paid_at', `${monthEnd}T23:59:59Z`),
-          supabase
-            .from('pengeluaran')
-            .select('category, jumlah')
-            .eq('branch_id', BRANCH_ID)
-            .gte('tanggal', monthStart)
-            .lte('tanggal', monthEnd),
-        ]);
-
-        const totalPendapatan = (matchRes.data || []).reduce((s, r) => s + (r.total_amount || 0), 0);
-
-        let sewa = 0;
-        let kok = 0;
-        let lainnya = 0;
-
-        (expRes.data || []).forEach(e => {
-          const val = Number(e.jumlah) || 0;
-          if (e.category === 'court_rent') sewa += val;
-          else if (e.category === 'shuttlecock') kok += val;
-          else lainnya += val;
-        });
-
-        const totalExp = sewa + kok + lainnya;
-        summaryResult = {
-          total_pendapatan: totalPendapatan,
-          total_pengeluaran: totalExp,
-          keuntungan: totalPendapatan - totalExp,
-          pengeluaran_sewa: sewa,
-          pengeluaran_shuttlecock: kok,
-          pengeluaran_lainnya: lainnya,
-        };
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || 'Gagal memuat data keuangan');
       }
 
-      setSummary(summaryResult);
-
-      // Fetch pengeluaran entries for DLBC
-      const { data: expList, error: expListError } = await supabase
-        .from('pengeluaran')
-        .select('*')
-        .eq('branch_id', BRANCH_ID)
-        .gte('tanggal', monthStart)
-        .lte('tanggal', monthEnd)
-        .order('tanggal', { ascending: false });
-
-      if (!expListError && expList) {
-        setPengeluaranList(expList as Pengeluaran[]);
-      } else {
-        setPengeluaranList([]);
-      }
+      setSummary(json.summary || null);
+      setPengeluaranList((json.pengeluaranList || []) as Pengeluaran[]);
     } catch (err) {
       console.error('Error fetching DLBC keuangan:', err);
     } finally {
@@ -149,37 +105,29 @@ export default function CikupaAdminKeuanganPage() {
 
     setSubmitting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { session } } = await supabase.auth.getSession();
       const amount = parseFloat(formData.jumlah.replace(/[^0-9]/g, ''));
 
-      if (editingId) {
-        const { error } = await supabase
-          .from('pengeluaran')
-          .update({
-            category: formData.category,
-            nama: formData.nama,
-            jumlah: amount,
-            tanggal: formData.tanggal,
-            catatan: formData.catatan || null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', editingId);
+      const res = await fetch('/api/admin/keuangan', {
+        method: editingId ? 'PATCH' : 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token || ''}`,
+        },
+        body: JSON.stringify({
+          id: editingId || undefined,
+          branch_id: BRANCH_ID,
+          category: formData.category,
+          nama: formData.nama,
+          jumlah: amount,
+          tanggal: formData.tanggal,
+          catatan: formData.catatan || null,
+        }),
+      });
 
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('pengeluaran')
-          .insert({
-            category: formData.category,
-            nama: formData.nama,
-            jumlah: amount,
-            tanggal: formData.tanggal,
-            catatan: formData.catatan || null,
-            created_by: user?.id,
-            branch_id: BRANCH_ID,
-          });
-
-        if (error) throw error;
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || 'Gagal menyimpan pengeluaran');
       }
 
       setShowAddModal(false);
@@ -188,7 +136,7 @@ export default function CikupaAdminKeuanganPage() {
         category: 'court_rent',
         nama: '',
         jumlah: '',
-        tanggal: new Date().toISOString().split('T')[0],
+        tanggal: getLocalTodayStr(),
         catatan: ''
       });
 
@@ -215,12 +163,21 @@ export default function CikupaAdminKeuanganPage() {
   const handleDelete = async (id: string) => {
     if (!confirm('Apakah Anda yakin ingin menghapus pengeluaran ini?')) return;
     try {
-      const { error } = await supabase
-        .from('pengeluaran')
-        .delete()
-        .eq('id', id);
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(
+        `/api/admin/keuangan?id=${encodeURIComponent(id)}&branch_id=${BRANCH_ID}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${session?.access_token || ''}`,
+          },
+        }
+      );
 
-      if (error) throw error;
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || 'Gagal menghapus pengeluaran');
+      }
       fetchData(selectedMonth);
     } catch (err: any) {
       alert(`Gagal menghapus: ${err.message}`);
@@ -283,7 +240,7 @@ export default function CikupaAdminKeuanganPage() {
                 category: 'court_rent',
                 nama: '',
                 jumlah: '',
-                tanggal: new Date().toISOString().split('T')[0],
+                tanggal: getLocalTodayStr(),
                 catatan: ''
               });
               setShowAddModal(true);

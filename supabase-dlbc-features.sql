@@ -86,19 +86,21 @@ BEGIN
   month_start := DATE_TRUNC('month', target_month);
   month_end := month_start + INTERVAL '1 month' - INTERVAL '1 day';
 
-  -- Calculate PENDAPATAN from match payments for specified branch
-  SELECT COALESCE(SUM(total_amount), 0) INTO v_pendapatan_matches
-  FROM public.match_members
-  WHERE payment_status = 'paid'
-    AND branch_id = p_branch_id
-    AND paid_at::DATE BETWEEN month_start AND month_end;
+  -- Calculate PENDAPATAN from match payments for specified branch (by match_date)
+  SELECT COALESCE(SUM(mm.total_amount), 0) INTO v_pendapatan_matches
+  FROM public.match_members mm
+  INNER JOIN public.matches m ON mm.match_id = m.id
+  WHERE mm.payment_status = 'paid'
+    AND (m.branch_id = p_branch_id OR (p_branch_id = 'dlob-pusat' AND m.branch_id IS NULL))
+    AND m.match_date::DATE BETWEEN month_start AND month_end;
 
   -- Calculate PENDAPATAN from membership payments for specified branch
   SELECT COALESCE(SUM(amount), 0) INTO v_pendapatan_memberships
   FROM public.memberships
   WHERE payment_status = 'paid'
-    AND branch_id = p_branch_id
-    AND paid_at::DATE BETWEEN month_start AND month_end;
+    AND (branch_id = p_branch_id OR (p_branch_id = 'dlob-pusat' AND branch_id IS NULL))
+    AND EXTRACT(MONTH FROM target_month) = month
+    AND EXTRACT(YEAR FROM target_month) = year;
 
   -- Total PENDAPATAN = matches + memberships
   v_total_pendapatan := v_pendapatan_matches + v_pendapatan_memberships;
@@ -107,19 +109,19 @@ BEGIN
   SELECT COALESCE(SUM(jumlah), 0) INTO v_pengeluaran_sewa
   FROM public.pengeluaran
   WHERE category = 'court_rent'
-    AND branch_id = p_branch_id
+    AND (branch_id = p_branch_id OR (p_branch_id = 'dlob-pusat' AND branch_id IS NULL))
     AND tanggal BETWEEN month_start AND month_end;
 
   SELECT COALESCE(SUM(jumlah), 0) INTO v_pengeluaran_shuttlecock
   FROM public.pengeluaran
   WHERE category = 'shuttlecock'
-    AND branch_id = p_branch_id
+    AND (branch_id = p_branch_id OR (p_branch_id = 'dlob-pusat' AND branch_id IS NULL))
     AND tanggal BETWEEN month_start AND month_end;
 
   SELECT COALESCE(SUM(jumlah), 0) INTO v_pengeluaran_lainnya
   FROM public.pengeluaran
   WHERE category = 'others'
-    AND branch_id = p_branch_id
+    AND (branch_id = p_branch_id OR (p_branch_id = 'dlob-pusat' AND branch_id IS NULL))
     AND tanggal BETWEEN month_start AND month_end;
 
   -- Total PENGELUARAN = sewa + shuttlecock + lainnya
@@ -135,6 +137,26 @@ BEGIN
     v_pengeluaran_lainnya;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Keep legacy get_monthly_keuangan scoped to dlob-pusat so DLBC expenses never mix into DLOB Pusat
+CREATE OR REPLACE FUNCTION get_monthly_keuangan(
+  target_month DATE DEFAULT CURRENT_DATE
+)
+RETURNS TABLE (
+  total_pendapatan DECIMAL(12,2),
+  total_pengeluaran DECIMAL(12,2),
+  keuntungan DECIMAL(12,2),
+  pengeluaran_sewa DECIMAL(12,2),
+  pengeluaran_shuttlecock DECIMAL(12,2),
+  pengeluaran_lainnya DECIMAL(12,2)
+) AS $$
+BEGIN
+  RETURN QUERY SELECT * FROM get_monthly_keuangan_by_branch(target_month, 'dlob-pusat');
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Refresh PostgREST schema cache immediately
+NOTIFY pgrst, 'reload schema';
 
 -- ─────────────────────────────────────────────────────────────
 -- 4. BRANCH-AWARE RPC: get_next_match_number_by_branch

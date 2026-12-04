@@ -112,7 +112,9 @@ export default function KeuanganPage() {
         throw pengeluaranError;
       }
       
-      setPengeluaranList(pengeluaranData || []);
+      setPengeluaranList(
+        (pengeluaranData || []).filter((p: any) => !p.branch_id || p.branch_id === 'dlob-pusat')
+      );
 
     } catch (error) {
       console.error('Error fetching data:', error);
