@@ -10,7 +10,7 @@ export interface TierMeta {
   tagline: string;
   scoreValue: number;
   ovrRange: [number, number];
-  // Card styling tokens
+  // Bright vibrant FIFA card styling tokens
   accentHex: string;
   secondaryHex: string;
   glowRgba: string;
@@ -21,6 +21,7 @@ export interface TierMeta {
   badgeText: string;
   buttonBg: string;
   buttonActiveRing: string;
+  rowTintBg: string;
 }
 
 export const POLL_TIERS: TierMeta[] = [
@@ -33,18 +34,19 @@ export const POLL_TIERS: TierMeta[] = [
     scoreValue: 5,
     ovrRange: [92, 99],
     accentHex: '#F59E0B',
-    secondaryHex: '#FEF08A',
-    glowRgba: 'rgba(245, 158, 11, 0.42)',
+    secondaryHex: '#FFFBEB',
+    glowRgba: 'rgba(245, 158, 11, 0.45)',
     borderGradient:
-      'linear-gradient(135deg, #FEF08A 0%, #F59E0B 28%, #FFFBEB 50%, #D97706 72%, #FDE047 100%)',
+      'linear-gradient(135deg, #FEF9C3 0%, #F59E0B 26%, #FFFFFF 50%, #D97706 74%, #FDE047 100%)',
     surfaceGradient:
-      'radial-gradient(circle at 50% 18%, rgba(251, 191, 36, 0.34) 0%, rgba(120, 53, 15, 0.25) 45%, #120d05 100%)',
+      'linear-gradient(160deg, #FDE047 0%, #F59E0B 38%, #D97706 74%, #92400E 100%)',
     foilGradient:
-      'linear-gradient(115deg, transparent 15%, rgba(254, 240, 138, 0.22) 32%, rgba(236, 72, 153, 0.14) 46%, rgba(56, 189, 248, 0.18) 58%, rgba(254, 240, 138, 0.24) 72%, transparent 88%)',
-    badgeBg: 'rgba(245, 158, 11, 0.2)',
-    badgeText: '#FDE68A',
-    buttonBg: 'from-amber-400 via-yellow-500 to-amber-600 text-zinc-950',
-    buttonActiveRing: 'ring-amber-300',
+      'linear-gradient(115deg, transparent 14%, rgba(255, 255, 255, 0.42) 32%, rgba(254, 240, 138, 0.34) 46%, rgba(56, 189, 248, 0.24) 58%, rgba(255, 255, 255, 0.38) 72%, transparent 88%)',
+    badgeBg: 'rgba(255, 251, 235, 0.92)',
+    badgeText: '#92400E',
+    buttonBg: 'from-yellow-300 via-amber-400 to-amber-500 text-amber-950',
+    buttonActiveRing: 'ring-amber-400',
+    rowTintBg: 'bg-amber-50/80 border-amber-200/80',
   },
   {
     id: 'A',
@@ -55,18 +57,19 @@ export const POLL_TIERS: TierMeta[] = [
     scoreValue: 4,
     ovrRange: [84, 91],
     accentHex: '#10B981',
-    secondaryHex: '#A7F3D0',
-    glowRgba: 'rgba(16, 185, 129, 0.38)',
+    secondaryHex: '#ECFDF5',
+    glowRgba: 'rgba(16, 185, 129, 0.4)',
     borderGradient:
-      'linear-gradient(135deg, #D1FAE5 0%, #10B981 30%, #E2E8F0 52%, #059669 75%, #6EE7B7 100%)',
+      'linear-gradient(135deg, #ECFDF5 0%, #10B981 30%, #FFFFFF 52%, #059669 75%, #6EE7B7 100%)',
     surfaceGradient:
-      'radial-gradient(circle at 50% 18%, rgba(16, 185, 129, 0.30) 0%, rgba(6, 78, 59, 0.26) 45%, #061310 100%)',
+      'linear-gradient(160deg, #34D399 0%, #10B981 40%, #059669 76%, #065F46 100%)',
     foilGradient:
-      'linear-gradient(115deg, transparent 18%, rgba(226, 232, 240, 0.20) 36%, rgba(16, 185, 129, 0.24) 52%, rgba(167, 243, 208, 0.18) 68%, transparent 86%)',
-    badgeBg: 'rgba(16, 185, 129, 0.2)',
-    badgeText: '#A7F3D0',
-    buttonBg: 'from-emerald-400 via-emerald-500 to-teal-600 text-zinc-950',
-    buttonActiveRing: 'ring-emerald-300',
+      'linear-gradient(115deg, transparent 16%, rgba(255, 255, 255, 0.38) 36%, rgba(167, 243, 208, 0.32) 54%, rgba(255, 255, 255, 0.28) 70%, transparent 86%)',
+    badgeBg: 'rgba(236, 253, 245, 0.92)',
+    badgeText: '#065F46',
+    buttonBg: 'from-emerald-300 via-emerald-500 to-teal-600 text-white',
+    buttonActiveRing: 'ring-emerald-400',
+    rowTintBg: 'bg-emerald-50/80 border-emerald-200/80',
   },
   {
     id: 'B',
@@ -76,19 +79,20 @@ export const POLL_TIERS: TierMeta[] = [
     tagline: 'Aman diajak mabar, rally enak',
     scoreValue: 3,
     ovrRange: [76, 83],
-    accentHex: '#3B82F6',
-    secondaryHex: '#93C5FD',
-    glowRgba: 'rgba(59, 130, 246, 0.36)',
+    accentHex: '#2474C7',
+    secondaryHex: '#EFF6FF',
+    glowRgba: 'rgba(36, 116, 199, 0.42)',
     borderGradient:
-      'linear-gradient(135deg, #DBEAFE 0%, #3B82F6 32%, #93C5FD 55%, #1D4ED8 78%, #60A5FA 100%)',
+      'linear-gradient(135deg, #E0F2FE 0%, #38BDF8 28%, #FFFFFF 52%, #2474C7 76%, #60A5FA 100%)',
     surfaceGradient:
-      'radial-gradient(circle at 50% 18%, rgba(59, 130, 246, 0.28) 0%, rgba(30, 58, 138, 0.28) 46%, #070d1a 100%)',
+      'linear-gradient(160deg, #38BDF8 0%, #2474C7 42%, #1D4ED8 78%, #1E3A8A 100%)',
     foilGradient:
-      'linear-gradient(115deg, transparent 20%, rgba(147, 197, 253, 0.20) 40%, rgba(59, 130, 246, 0.22) 55%, rgba(219, 234, 254, 0.16) 70%, transparent 85%)',
-    badgeBg: 'rgba(59, 130, 246, 0.2)',
-    badgeText: '#BFDBFE',
-    buttonBg: 'from-sky-400 via-blue-500 to-blue-600 text-white',
-    buttonActiveRing: 'ring-sky-300',
+      'linear-gradient(115deg, transparent 18%, rgba(255, 255, 255, 0.38) 38%, rgba(186, 230, 253, 0.3) 56%, rgba(255, 255, 255, 0.26) 72%, transparent 86%)',
+    badgeBg: 'rgba(239, 246, 255, 0.92)',
+    badgeText: '#1E40AF',
+    buttonBg: 'from-sky-400 via-[#2474c7] to-blue-700 text-white',
+    buttonActiveRing: 'ring-sky-400',
+    rowTintBg: 'bg-sky-50/80 border-sky-200/80',
   },
   {
     id: 'C',
@@ -98,19 +102,20 @@ export const POLL_TIERS: TierMeta[] = [
     tagline: 'Naik daun, sering bikin kejutan',
     scoreValue: 2,
     ovrRange: [68, 75],
-    accentHex: '#D97706',
-    secondaryHex: '#FDBA74',
-    glowRgba: 'rgba(217, 119, 6, 0.34)',
+    accentHex: '#EA580C',
+    secondaryHex: '#FFF7ED',
+    glowRgba: 'rgba(249, 115, 22, 0.38)',
     borderGradient:
-      'linear-gradient(135deg, #FFEDD5 0%, #C2410C 32%, #FDBA74 52%, #9A3412 78%, #EA580C 100%)',
+      'linear-gradient(135deg, #FFEDD5 0%, #FB923C 30%, #FFFFFF 52%, #EA580C 76%, #FDBA74 100%)',
     surfaceGradient:
-      'radial-gradient(circle at 50% 18%, rgba(234, 88, 12, 0.26) 0%, rgba(124, 45, 18, 0.26) 46%, #140b06 100%)',
+      'linear-gradient(160deg, #FDBA74 0%, #F97316 40%, #EA580C 76%, #9A3412 100%)',
     foilGradient:
-      'linear-gradient(115deg, transparent 20%, rgba(253, 186, 116, 0.18) 42%, rgba(234, 88, 12, 0.18) 58%, transparent 82%)',
-    badgeBg: 'rgba(234, 88, 12, 0.2)',
-    badgeText: '#FED7AA',
-    buttonBg: 'from-orange-400 via-amber-600 to-orange-700 text-white',
-    buttonActiveRing: 'ring-orange-300',
+      'linear-gradient(115deg, transparent 18%, rgba(255, 255, 255, 0.36) 40%, rgba(254, 215, 170, 0.28) 58%, transparent 84%)',
+    badgeBg: 'rgba(255, 247, 237, 0.92)',
+    badgeText: '#9A3412',
+    buttonBg: 'from-orange-300 via-orange-500 to-amber-600 text-white',
+    buttonActiveRing: 'ring-orange-400',
+    rowTintBg: 'bg-orange-50/80 border-orange-200/80',
   },
   {
     id: 'FUN',
@@ -121,18 +126,19 @@ export const POLL_TIERS: TierMeta[] = [
     scoreValue: 1,
     ovrRange: [60, 67],
     accentHex: '#F43F5E',
-    secondaryHex: '#FDA4AF',
-    glowRgba: 'rgba(244, 63, 94, 0.34)',
+    secondaryHex: '#FFF1F2',
+    glowRgba: 'rgba(244, 63, 94, 0.38)',
     borderGradient:
-      'linear-gradient(135deg, #FFE4E6 0%, #F43F5E 32%, #FDBA74 55%, #BE123C 78%, #FB7185 100%)',
+      'linear-gradient(135deg, #FFE4E6 0%, #FB7185 30%, #FFFFFF 52%, #EC4899 76%, #FDBA74 100%)',
     surfaceGradient:
-      'radial-gradient(circle at 50% 18%, rgba(244, 63, 94, 0.26) 0%, rgba(136, 19, 55, 0.24) 46%, #17080d 100%)',
+      'linear-gradient(160deg, #FDA4AF 0%, #F43F5E 38%, #EC4899 74%, #9D174D 100%)',
     foilGradient:
-      'linear-gradient(115deg, transparent 20%, rgba(253, 164, 175, 0.18) 40%, rgba(251, 146, 60, 0.18) 58%, transparent 82%)',
-    badgeBg: 'rgba(244, 63, 94, 0.2)',
-    badgeText: '#FECDD3',
-    buttonBg: 'from-rose-400 via-rose-500 to-orange-500 text-white',
-    buttonActiveRing: 'ring-rose-300',
+      'linear-gradient(115deg, transparent 18%, rgba(255, 255, 255, 0.36) 40%, rgba(254, 205, 211, 0.3) 58%, transparent 84%)',
+    badgeBg: 'rgba(255, 241, 242, 0.92)',
+    badgeText: '#9D174D',
+    buttonBg: 'from-rose-400 via-pink-500 to-rose-600 text-white',
+    buttonActiveRing: 'ring-rose-400',
+    rowTintBg: 'bg-rose-50/80 border-rose-200/80',
   },
 ];
 
@@ -140,19 +146,20 @@ export const UNRATED_THEME = {
   id: 'UNRATED' as const,
   label: 'Belum Dinilai',
   shortLabel: '?',
-  title: 'Mystery Player',
+  title: 'DLOB Rising Star',
   tagline: 'Menunggu suara warga DLOB',
-  accentHex: '#94A3B8',
-  secondaryHex: '#E2E8F0',
-  glowRgba: 'rgba(148, 163, 184, 0.22)',
+  accentHex: '#2474C7',
+  secondaryHex: '#FFFFFF',
+  glowRgba: 'rgba(36, 116, 199, 0.34)',
   borderGradient:
-    'linear-gradient(135deg, #52525B 0%, #27272A 35%, #A1A1AA 52%, #18181B 75%, #52525B 100%)',
+    'linear-gradient(135deg, #FFFFFF 0%, #7DD3FC 30%, #FFFFFF 52%, #2474C7 76%, #BAE6FD 100%)',
   surfaceGradient:
-    'radial-gradient(circle at 50% 18%, rgba(148, 163, 184, 0.16) 0%, rgba(24, 24, 27, 0.85) 55%, #09090b 100%)',
+    'linear-gradient(160deg, #60A5FA 0%, #2474C7 48%, #1E40AF 100%)',
   foilGradient:
-    'linear-gradient(115deg, transparent 24%, rgba(255, 255, 255, 0.1) 48%, transparent 72%)',
-  badgeBg: 'rgba(148, 163, 184, 0.14)',
-  badgeText: '#CBD5E1',
+    'linear-gradient(115deg, transparent 18%, rgba(255, 255, 255, 0.34) 44%, rgba(186, 230, 253, 0.24) 60%, transparent 82%)',
+  badgeBg: 'rgba(255, 255, 255, 0.92)',
+  badgeText: '#1E3A8A',
+  rowTintBg: 'bg-sky-50/70 border-sky-200/70',
 };
 
 export function getTierMeta(tier: DisplayTier) {
@@ -167,6 +174,7 @@ export interface BadgeMeta {
   shortLabel: string;
   description: string;
   colorClass: string;
+  lightChipClass: string;
 }
 
 export const POLL_BADGES: BadgeMeta[] = [
@@ -176,7 +184,8 @@ export const POLL_BADGES: BadgeMeta[] = [
     label: 'Smash Petir',
     shortLabel: 'Smash Petir',
     description: 'Pukulan keras bikin lawan ciut',
-    colorClass: 'bg-amber-500/15 text-amber-300 border-amber-400/35',
+    colorClass: 'bg-amber-100 text-amber-900 border-amber-300',
+    lightChipClass: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
   },
   {
     id: 'defense',
@@ -184,7 +193,8 @@ export const POLL_BADGES: BadgeMeta[] = [
     label: 'Tembok Defense',
     shortLabel: 'Tembok',
     description: 'Susah banget dimatiin',
-    colorClass: 'bg-sky-500/15 text-sky-300 border-sky-400/35',
+    colorClass: 'bg-sky-100 text-sky-900 border-sky-300',
+    lightChipClass: 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100',
   },
   {
     id: 'netting',
@@ -192,7 +202,8 @@ export const POLL_BADGES: BadgeMeta[] = [
     label: 'Raja Netting',
     shortLabel: 'Raja Netting',
     description: 'Tipuan tipis & kontrol tajam',
-    colorClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35',
+    colorClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+    lightChipClass: 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100',
   },
   {
     id: 'carry',
@@ -200,7 +211,8 @@ export const POLL_BADGES: BadgeMeta[] = [
     label: 'Tukang Gendong',
     shortLabel: 'Carry',
     description: 'Partner paling aman buat menang',
-    colorClass: 'bg-orange-500/15 text-orange-300 border-orange-400/35',
+    colorClass: 'bg-orange-100 text-orange-900 border-orange-300',
+    lightChipClass: 'bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100',
   },
   {
     id: 'hype',
@@ -208,7 +220,8 @@ export const POLL_BADGES: BadgeMeta[] = [
     label: 'Hype Man',
     shortLabel: 'Hype Man',
     description: 'Lapangan selalu rame & seru',
-    colorClass: 'bg-rose-500/15 text-rose-300 border-rose-400/35',
+    colorClass: 'bg-rose-100 text-rose-900 border-rose-300',
+    lightChipClass: 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100',
   },
 ];
 
@@ -234,7 +247,6 @@ export function scoreToTier(avgScore: number): PollTier {
 }
 
 export function scoreToOvr(avgScore: number): number {
-  // Maps 1.0 -> 63, 3.0 -> 80, 5.0 -> 97
   return Math.max(60, Math.min(99, Math.round(54.5 + avgScore * 8.5)));
 }
 
@@ -282,7 +294,6 @@ export interface PollPlayerCardData {
   totalMatches: number;
   wins: number;
   winRate: number;
-  // Polling aggregates
   totalVotes: number;
   avgScore: number | null;
   ovr: number | null;
@@ -297,7 +308,6 @@ export interface PollPlayerCardData {
 
 export function upgradeAvatarUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  // Upgrade tiny Google OAuth avatars (=s96-c) to crisp 400px portraits
   if (url.includes('googleusercontent.com') && url.includes('=s96-c')) {
     return url.replace('=s96-c', '=s400-c');
   }

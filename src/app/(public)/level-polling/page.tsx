@@ -18,7 +18,6 @@ import {
   Trophy,
   Undo2,
   UserCheck,
-  Users,
   X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -114,7 +113,6 @@ export default function LevelPollingPublicPage() {
     setTimeout(() => setRailPulseActive(false), 2600);
   }, []);
 
-  // Initialize voterKey + skipped list from localStorage
   useEffect(() => {
     setVoterKey(getOrCreateVoterKey());
     try {
@@ -128,11 +126,11 @@ export default function LevelPollingPublicPage() {
     }
   }, []);
 
-  // 60-second automatic light-wave scheduler + initial welcome sweep after 1.8s
+  // 60-second automatic light-wave scheduler + initial welcome sweep
   useEffect(() => {
     const initialTimer = setTimeout(() => {
       triggerLightWave();
-    }, 1800);
+    }, 1600);
 
     const countdownInterval = setInterval(() => {
       setSecondsToNextWave((prev) => {
@@ -195,14 +193,13 @@ export default function LevelPollingPublicPage() {
     fetchPollingData();
   }, [fetchPollingData]);
 
-  // Auto-select logged in user in Self Assessment modal
   useEffect(() => {
     if (user?.id && !selfSelectedPlayerId) {
       setSelfSelectedPlayerId(user.id);
     }
   }, [user?.id, selfSelectedPlayerId]);
 
-  // Build smart voting queue: unvoted & not skipped & not self, prioritizing players with photos & active matches
+  // Smart voting queue
   const deckQueue = useMemo(() => {
     const selfId = user?.id || mySelfVote?.targetMemberId || null;
     const unvoted = players.filter((p) => {
@@ -212,7 +209,6 @@ export default function LevelPollingPublicPage() {
       return true;
     });
 
-    // Prioritize players with photos or matches so voters immediately recognize regulars
     const ordered = [...unvoted].sort((a, b) => {
       if (Boolean(b.avatarUrl) !== Boolean(a.avatarUrl)) return b.avatarUrl ? 1 : -1;
       if (b.totalMatches !== a.totalMatches) return b.totalMatches - a.totalMatches;
@@ -231,10 +227,8 @@ export default function LevelPollingPublicPage() {
 
   const activeDeckPlayer = deckQueue[0] || null;
   const nextDeckPlayers = deckQueue.slice(1, 3);
-
   const myVotedCount = useMemo(() => players.filter((p) => Boolean(p.myVote)).length, [players]);
 
-  // Quick jump search results in Vote Deck mode
   const deckJumpSuggestions = useMemo(() => {
     const q = deckJumpQuery.trim().toLowerCase();
     if (!q) return [];
@@ -244,7 +238,6 @@ export default function LevelPollingPublicPage() {
       .slice(0, 6);
   }, [deckJumpQuery, players, user?.id, mySelfVote?.targetMemberId]);
 
-  // Cast vote on active deck card
   const handleCastVote = async (tier: PollTier) => {
     if (!activeDeckPlayer || submittingVote) return;
     const target = activeDeckPlayer;
@@ -291,7 +284,6 @@ export default function LevelPollingPublicPage() {
       setSelectedBadge(null);
       setHoveredTier(null);
 
-      // Optimistically mark as voted then refresh live aggregates silently
       setPlayers((prev) =>
         prev.map((p) =>
           p.id === target.id
@@ -310,7 +302,6 @@ export default function LevelPollingPublicPage() {
     }
   };
 
-  // Skip player ("Belum pernah main bareng")
   const handleSkipPlayer = () => {
     if (!activeDeckPlayer) return;
     setFlyDirection('left');
@@ -331,7 +322,6 @@ export default function LevelPollingPublicPage() {
     });
   };
 
-  // Undo last skipped or voted card to re-evaluate
   const handleUndo = () => {
     if (voteHistory.length === 0) return;
     const [lastId, ...rest] = voteHistory;
@@ -362,7 +352,6 @@ export default function LevelPollingPublicPage() {
     showToast('Daftar pemain yang dilewati sudah di-reset!');
   };
 
-  // Submit Self-Assessment
   const handleSaveSelfTier = async (tier: PollTier) => {
     const target = players.find((p) => p.id === selfSelectedPlayerId);
     if (!target || savingSelf) return;
@@ -402,7 +391,6 @@ export default function LevelPollingPublicPage() {
     }
   };
 
-  // Filtered Gallery Players
   const galleryPlayers = useMemo(() => {
     const q = gallerySearch.trim().toLowerCase();
     return players.filter((p) => {
@@ -412,13 +400,11 @@ export default function LevelPollingPublicPage() {
     });
   }, [players, galleryTierFilter, gallerySearch]);
 
-  // Clamp spotlight index when filter changes
   useEffect(() => {
     setSpotlightIndex(0);
     setGalleryVisibleCount(24);
   }, [galleryTierFilter, gallerySearch, branchFilter]);
 
-  // Keyboard navigation in Spotlight mode
   useEffect(() => {
     if (activeTab !== 'gallery' || galleryLayout !== 'spotlight' || galleryPlayers.length === 0) {
       return;
@@ -434,7 +420,6 @@ export default function LevelPollingPublicPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeTab, galleryLayout, galleryPlayers.length]);
 
-  // DLOB Awards: top holder of each badge
   const badgeAwards = useMemo(() => {
     return POLL_BADGES.map((b) => {
       let winner: PollPlayerCardData | null = null;
@@ -462,14 +447,7 @@ export default function LevelPollingPublicPage() {
   const formattedCountdown = `0:${String(secondsToNextWave).padStart(2, '0')}`;
 
   return (
-    <main className="min-h-[100dvh] bg-[#07090f] text-white pt-24 sm:pt-28 pb-24 relative overflow-x-clip">
-      {/* Subtle Ambient Stadium Lighting */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
-        <div className="absolute -top-32 left-1/4 w-[540px] h-[540px] rounded-full bg-amber-500/10 blur-[130px]" />
-        <div className="absolute top-1/3 -right-24 w-[480px] h-[480px] rounded-full bg-emerald-500/10 blur-[130px]" />
-        <div className="absolute bottom-0 left-0 w-[440px] h-[440px] rounded-full bg-[#4382C8]/12 blur-[130px]" />
-      </div>
-
+    <main className="min-h-[100dvh] bg-gradient-to-b from-[#eff7ff] via-white to-[#f2f8ff] text-zinc-950 pb-24 relative overflow-x-clip">
       {/* Floating Toast Notification */}
       <AnimatePresence>
         {toastMsg && (
@@ -477,73 +455,85 @@ export default function LevelPollingPublicPage() {
             initial={{ opacity: 0, y: 24, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-zinc-900/95 border border-amber-400/35 text-xs font-bold text-white shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-md flex items-center gap-2 whitespace-nowrap"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-[#1e5cb3] border border-sky-300/60 text-xs font-bold text-white shadow-[0_14px_34px_rgba(36,116,199,0.45)] backdrop-blur-md flex items-center gap-2 whitespace-nowrap"
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
             <span>{toastMsg}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* ================================================================ */}
-        {/* HERO HEADER & CONTROLS                                           */}
-        {/* ================================================================ */}
-        <section className="text-center max-w-3xl mx-auto space-y-4">
+      {/* ================================================================ */}
+      {/* BRIGHT SKY-BLUE & WHITE HERO BANNER (MATCHING HOMEPAGE HERO)     */}
+      {/* ================================================================ */}
+      <section className="relative pt-24 sm:pt-28 pb-16 sm:pb-20 overflow-hidden bg-[#2474c7]">
+        {/* Pure Sky Background Texture Matching HeroSection */}
+        <div
+          className="absolute inset-0 bg-cover bg-center opacity-85"
+          style={{
+            backgroundImage: 'url("/badminton-hero-pure-sky.webp")',
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#1d62b5]/55 via-[#2474c7]/40 to-[#2474c7]/90" />
+
+        {/* Soft Bright Decorative Orbs */}
+        <div className="pointer-events-none absolute -top-24 right-1/4 w-[420px] h-[420px] rounded-full bg-yellow-300/20 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-0 left-1/4 w-[380px] h-[380px] rounded-full bg-cyan-300/25 blur-3xl" />
+
+        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
+          {/* Top Pills */}
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/12 text-[11px] font-mono uppercase tracking-wider text-amber-300">
-              <Crown className="w-3.5 h-3.5" />
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/95 text-[#1d5eb0] text-[11px] font-mono font-extrabold uppercase tracking-wider shadow-md">
+              <Crown className="w-3.5 h-3.5 text-amber-500" />
               DLOB × DLBC Player Tier Cards
             </span>
 
-            {/* 60-Second Light Wave Indicator + Manual Preview Trigger */}
+            {/* 60-Second Light Wave Indicator + Manual Trigger */}
             <button
               type="button"
               onClick={triggerLightWave}
               title="Cahaya kilau otomatis berjalan di antara kartu setiap 1 menit — klik untuk lihat sekarang"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 border border-amber-400/30 text-[11px] font-mono text-amber-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-[11px] font-mono font-bold text-white backdrop-blur-md transition-colors cursor-pointer shadow-sm"
             >
-              <Sparkles className={`w-3 h-3 text-amber-300 ${railPulseActive ? 'animate-spin' : ''}`} />
+              <Sparkles className={`w-3.5 h-3.5 text-yellow-200 ${railPulseActive ? 'animate-spin' : ''}`} />
               <span>Kilau Kartu · {formattedCountdown}</span>
             </button>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.05]">
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.05] text-white drop-shadow-[0_4px_16px_rgba(12,48,99,0.38)]">
             Polling Level{' '}
-            <span className="bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
-              Warga DLOB
-            </span>
+            <span className="text-yellow-300">Warga DLOB!</span>
           </h1>
 
-          <p className="text-sm sm:text-base text-zinc-400 leading-relaxed max-w-2xl mx-auto">
+          <p className="text-sm sm:text-base text-sky-50/95 font-medium leading-relaxed max-w-2xl mx-auto drop-shadow-[0_2px_8px_rgba(12,48,99,0.28)]">
             Nilai level teman mabar kamu lewat deck kartu gaya FIFA — pilih tier{' '}
-            <span className="text-amber-300 font-semibold">S / A / B / C / Fun</span>, tambah 1 tap{' '}
-            <span className="text-emerald-300 font-semibold">badge julukan</span>, lalu lihat kartu
+            <span className="font-extrabold text-yellow-200">S / A / B / C / Fun</span>, tambah 1 tap{' '}
+            <span className="font-extrabold text-emerald-200">badge julukan</span>, lalu lihat kartu
             koleksinya &amp; share ke grup WA!
           </p>
 
-          {/* Compact Live Metrics & Quick Actions */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <div className="flex items-center gap-4 px-4 py-2 rounded-2xl bg-white/[0.04] border border-white/10 text-xs font-mono">
-              <span className="text-zinc-300">
+          {/* Compact Live Metrics & Hero Action Pills */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+            <div className="flex items-center gap-3.5 px-4 py-2 rounded-full bg-white/15 border border-white/35 backdrop-blur-md text-xs font-mono text-white shadow-sm">
+              <span>
                 <strong className="text-white">{stats.totalPlayers}</strong> Member
               </span>
-              <span className="text-white/20">·</span>
-              <span className="text-zinc-300">
-                <strong className="text-emerald-400">{stats.totalVoters}</strong> Voter
+              <span className="text-white/40">·</span>
+              <span>
+                <strong className="text-yellow-200">{stats.totalVoters}</strong> Voter
               </span>
-              <span className="text-white/20">·</span>
-              <span className="text-zinc-300">
-                <strong className="text-amber-300">{stats.totalVotesCast}</strong> Suara
+              <span className="text-white/40">·</span>
+              <span>
+                <strong className="text-emerald-200">{stats.totalVotesCast}</strong> Suara
               </span>
             </div>
 
             <button
               type="button"
               onClick={() => setShowSelfModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-[#1d5eb0] hover:bg-sky-50 text-xs font-extrabold transition-all shadow-lg hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
             >
-              <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <UserCheck className="w-3.5 h-3.5 text-emerald-500" />
               {mySelfVote
                 ? `Tebakan Dirimu: ${getTierMeta(mySelfVote.tier).label}`
                 : 'Tebak Level Diri Sendiri'}
@@ -552,18 +542,24 @@ export default function LevelPollingPublicPage() {
             <button
               type="button"
               onClick={handleSharePollLink}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-black transition-colors shadow-[0_0_24px_rgba(16,185,129,0.28)] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-400 hover:bg-emerald-300 text-emerald-950 text-xs font-black transition-all shadow-lg hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
             >
               <Share2 className="w-3.5 h-3.5" />
               Bagikan ke Grup WA
             </button>
           </div>
-        </section>
+        </div>
 
-        {/* ================================================================ */}
-        {/* NAVIGATION TABS & BRANCH FILTER BAR                              */}
-        {/* ================================================================ */}
-        <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 p-2 rounded-2xl bg-zinc-900/80 border border-white/10 backdrop-blur-md">
+        {/* Clean Curved Bottom Edge into White/Sky Canvas */}
+        <div className="pointer-events-none absolute -bottom-px inset-x-0 h-8 bg-[#eff7ff] rounded-t-[2rem]" />
+      </section>
+
+      {/* ================================================================ */}
+      {/* MAIN CONTENT CONTAINER                                           */}
+      {/* ================================================================ */}
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-4">
+        {/* NAVIGATION TABS & BRANCH FILTER BAR */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-2.5 rounded-2xl bg-white border border-sky-100 shadow-[0_12px_36px_-12px_rgba(36,116,199,0.2)]">
           {/* Primary Mode Tabs */}
           <div className="flex items-center gap-1.5 w-full sm:w-auto">
             {[
@@ -578,10 +574,10 @@ export default function LevelPollingPublicPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-white text-zinc-950 shadow-md'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                      ? 'bg-[#2474c7] text-white shadow-md shadow-[#2474c7]/25'
+                      : 'text-slate-600 hover:text-[#2474c7] hover:bg-sky-50'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -592,7 +588,7 @@ export default function LevelPollingPublicPage() {
           </div>
 
           {/* Branch Filter Pills */}
-          <div className="flex items-center gap-1 w-full sm:w-auto justify-center bg-black/40 p-1 rounded-xl border border-white/5">
+          <div className="flex items-center gap-1 w-full sm:w-auto justify-center bg-sky-50/80 p-1 rounded-xl border border-sky-100">
             {[
               { id: 'all' as const, label: 'Semua Cabang' },
               { id: 'dlob-pusat' as const, label: 'DLOB Pusat' },
@@ -602,14 +598,14 @@ export default function LevelPollingPublicPage() {
                 key={b.id}
                 type="button"
                 onClick={() => setBranchFilter(b.id)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
                   branchFilter === b.id
                     ? b.id === 'dlob-cikupa'
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      ? 'bg-emerald-500 text-white shadow-xs'
                       : b.id === 'dlob-pusat'
-                      ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                      : 'bg-white/15 text-white border border-white/20'
-                    : 'text-zinc-400 hover:text-white border border-transparent'
+                      ? 'bg-[#2474c7] text-white shadow-xs'
+                      : 'bg-white text-zinc-900 shadow-xs border border-sky-200/80'
+                    : 'text-slate-600 hover:text-zinc-950'
                 }`}
               >
                 {b.label}
@@ -623,8 +619,10 @@ export default function LevelPollingPublicPage() {
         {/* ================================================================ */}
         {loading ? (
           <div className="mt-16 flex flex-col items-center justify-center gap-4">
-            <div className="w-[295px] h-[430px] rounded-[24px] bg-zinc-900/80 border border-white/10 animate-pulse" />
-            <p className="text-xs font-mono text-zinc-400">Memuat kartu member DLOB &amp; DLBC...</p>
+            <div className="w-[295px] h-[430px] rounded-[24px] bg-sky-100/80 border border-sky-200 animate-pulse" />
+            <p className="text-xs font-mono text-[#2474c7] font-semibold">
+              Memuat kartu member DLOB &amp; DLBC...
+            </p>
           </div>
         ) : activeTab === 'vote' ? (
           /* ================================================================ */
@@ -632,26 +630,26 @@ export default function LevelPollingPublicPage() {
           /* ================================================================ */
           <section className="mt-8 max-w-2xl mx-auto">
             {/* Progress + Quick Search Jump */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-6">
-              <div className="flex items-center gap-2.5 text-xs text-zinc-400">
-                <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono font-bold">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-5">
+              <div className="flex items-center gap-2.5 text-xs text-slate-600">
+                <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono font-bold">
                   {myVotedCount} Dinilai
                 </span>
-                <span className="font-mono">· Sisa {deckQueue.length} kartu</span>
+                <span className="font-mono font-medium">· Sisa {deckQueue.length} kartu</span>
               </div>
 
               {/* Quick Jump to any specific member */}
               <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-sky-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={deckJumpQuery}
                   onChange={(e) => setDeckJumpQuery(e.target.value)}
                   placeholder="Cari nama teman buat dinilai..."
-                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-zinc-900/90 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400/50"
+                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-sky-200 text-xs text-zinc-900 placeholder-slate-400 shadow-xs focus:outline-none focus:border-[#2474c7] focus:ring-2 focus:ring-sky-200"
                 />
                 {deckJumpSuggestions.length > 0 && (
-                  <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl bg-zinc-900 border border-white/15 shadow-2xl overflow-hidden z-40">
+                  <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl bg-white border border-sky-200 shadow-xl overflow-hidden z-40">
                     {deckJumpSuggestions.map((p) => (
                       <button
                         key={p.id}
@@ -661,11 +659,15 @@ export default function LevelPollingPublicPage() {
                           setSelectedBadge(p.myVote?.badge || null);
                           setDeckJumpQuery('');
                         }}
-                        className="w-full px-3 py-2 text-left text-xs hover:bg-white/10 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                        className="w-full px-3 py-2 text-left text-xs hover:bg-sky-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
                       >
-                        <span className="font-semibold text-white truncate">{p.name}</span>
-                        <span className="text-[10px] font-mono text-zinc-400 shrink-0">
-                          {p.myVote ? `Sudah: ${p.myVote.tier}` : p.branchId === 'dlob-cikupa' ? 'DLBC' : 'DLOB'}
+                        <span className="font-bold text-zinc-900 truncate">{p.name}</span>
+                        <span className="text-[10px] font-mono font-semibold text-[#2474c7] shrink-0">
+                          {p.myVote
+                            ? `Sudah: ${p.myVote.tier}`
+                            : p.branchId === 'dlob-cikupa'
+                            ? 'DLBC'
+                            : 'DLOB'}
                         </span>
                       </button>
                     ))}
@@ -677,24 +679,24 @@ export default function LevelPollingPublicPage() {
             {activeDeckPlayer ? (
               <div className="flex flex-col items-center">
                 {/* 3D Stacked Deck Stage with 60s Traveling Light Beam Across Stacked Cards */}
-                <div className="relative w-full flex items-center justify-center py-4 min-h-[470px] sm:min-h-[505px]">
+                <div className="relative w-full flex items-center justify-center py-6 min-h-[470px] sm:min-h-[505px] rounded-[2rem] bg-gradient-to-b from-sky-100/70 via-white to-blue-50/70 border border-sky-200/80 shadow-[0_18px_50px_-18px_rgba(36,116,199,0.22)] overflow-hidden">
                   {/* Luminous Traveling Energy Rail Behind the Card Stack (fires every 60s) */}
-                  <div className="pointer-events-none absolute left-4 right-4 top-1/2 -translate-y-1/2 h-[2px] bg-white/[0.04] overflow-hidden rounded-full">
+                  <div className="pointer-events-none absolute left-4 right-4 top-1/2 -translate-y-1/2 h-[3px] bg-sky-200/70 overflow-hidden rounded-full">
                     {railPulseActive && (
                       <div
                         className="dlob-rail-beam h-full w-1/2 rounded-full"
                         style={{
                           background:
-                            'linear-gradient(90deg, transparent, rgba(251,191,36,0.9), rgba(255,255,255,1), rgba(16,185,129,0.9), transparent)',
-                          boxShadow: '0 0 18px rgba(251,191,36,0.8)',
+                            'linear-gradient(90deg, transparent, #38BDF8, #FFFFFF, #F59E0B, transparent)',
+                          boxShadow: '0 0 22px rgba(36,116,199,0.85)',
                         }}
                       />
                     )}
                   </div>
 
-                  {/* Back Peeking Cards (Card 3 & Card 2) — light wave hits them in stagger! */}
+                  {/* Back Peeking Cards (Card 3 & Card 2) — light wave hits them in stagger */}
                   {nextDeckPlayers[1] && (
-                    <div className="pointer-events-none absolute opacity-35 scale-[0.86] translate-x-10 sm:translate-x-16 rotate-[6deg] transition-all duration-500">
+                    <div className="pointer-events-none absolute opacity-45 scale-[0.86] translate-x-10 sm:translate-x-16 rotate-[6deg] transition-all duration-500">
                       <LevelPlayerCard
                         player={nextDeckPlayers[1]}
                         flippable={false}
@@ -707,7 +709,7 @@ export default function LevelPollingPublicPage() {
                   )}
 
                   {nextDeckPlayers[0] && (
-                    <div className="pointer-events-none absolute opacity-55 scale-[0.93] -translate-x-8 sm:-translate-x-14 -rotate-[4deg] transition-all duration-500">
+                    <div className="pointer-events-none absolute opacity-65 scale-[0.93] -translate-x-8 sm:-translate-x-14 -rotate-[4deg] transition-all duration-500">
                       <LevelPlayerCard
                         player={nextDeckPlayers[0]}
                         flippable={false}
@@ -748,18 +750,19 @@ export default function LevelPollingPublicPage() {
                   </AnimatePresence>
                 </div>
 
-                {/* STEP 1 (OPTIONAL 1-TAP): BADGE JULUKAN */}
-                <div className="w-full mt-4 p-4 rounded-2xl bg-zinc-900/75 border border-white/10 backdrop-blur-md space-y-4">
+                {/* VOTING CONTROLS DOCK (BRIGHT WHITE & COLORFUL) */}
+                <div className="w-full mt-5 p-5 rounded-3xl bg-white border border-sky-100 shadow-[0_14px_40px_-14px_rgba(36,116,199,0.2)] space-y-4">
+                  {/* STEP 1 (OPTIONAL 1-TAP): BADGE JULUKAN */}
                   <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
+                    <div className="flex items-center justify-between mb-2.5">
+                      <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2474c7]">
                         1. Opsional · 1 Tap Badge Julukan
                       </span>
                       {selectedBadge && (
                         <button
                           type="button"
                           onClick={() => setSelectedBadge(null)}
-                          className="text-[10px] font-mono text-zinc-400 hover:text-white cursor-pointer"
+                          className="text-[11px] font-mono font-semibold text-slate-400 hover:text-zinc-900 cursor-pointer"
                         >
                           Hapus badge
                         </button>
@@ -774,10 +777,10 @@ export default function LevelPollingPublicPage() {
                             key={badge.id}
                             type="button"
                             onClick={() => setSelectedBadge(active ? null : badge.id)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
                               active
-                                ? `${badge.colorClass} ring-2 ring-white/50 scale-[1.03] shadow-lg`
-                                : 'bg-white/[0.04] text-zinc-300 border-white/10 hover:bg-white/[0.09]'
+                                ? `${badge.colorClass} ring-2 ring-[#2474c7]/40 scale-[1.04] shadow-md`
+                                : badge.lightChipClass
                             }`}
                           >
                             <span>{badge.emoji}</span>
@@ -789,9 +792,11 @@ export default function LevelPollingPublicPage() {
                   </div>
 
                   {/* STEP 2 (1-TAP VOTE): CHOOSE TIER */}
-                  <div className="pt-3 border-t border-white/10">
-                    <p className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 mb-2.5 text-center">
-                      2. Tap Level {activeDeckPlayer.name} (Langsung Simpan &amp; Lanjut)
+                  <div className="pt-3.5 border-t border-slate-100">
+                    <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 mb-3 text-center">
+                      2. Tap Level{' '}
+                      <span className="text-zinc-950">{activeDeckPlayer.name}</span> (Langsung
+                      Simpan &amp; Lanjut)
                     </p>
                     <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5">
                       {[...POLL_TIERS].reverse().map((t) => {
@@ -804,14 +809,14 @@ export default function LevelPollingPublicPage() {
                             onMouseEnter={() => setHoveredTier(t.id)}
                             onMouseLeave={() => setHoveredTier(null)}
                             onClick={() => handleCastVote(t.id)}
-                            className={`group relative flex flex-col items-center justify-center py-2.5 sm:py-3 px-1 rounded-xl bg-gradient-to-b ${t.buttonBg} font-black shadow-lg transition-all hover:scale-[1.04] active:scale-95 disabled:opacity-50 cursor-pointer ${
+                            className={`group relative flex flex-col items-center justify-center py-3 px-1 rounded-2xl bg-gradient-to-b ${t.buttonBg} font-black shadow-md transition-all hover:scale-[1.05] hover:shadow-lg active:scale-95 disabled:opacity-50 cursor-pointer ${
                               isPreviousPick ? `ring-2 ${t.buttonActiveRing}` : ''
                             }`}
                           >
                             <span className="font-mono text-base sm:text-lg leading-none">
                               {t.shortLabel}
                             </span>
-                            <span className="text-[9px] sm:text-[10px] font-bold opacity-85 mt-1 truncate max-w-full px-0.5">
+                            <span className="text-[9px] sm:text-[10px] font-bold opacity-90 mt-1 truncate max-w-full px-0.5">
                               {t.id === 'S'
                                 ? 'Boss'
                                 : t.id === 'A'
@@ -829,12 +834,12 @@ export default function LevelPollingPublicPage() {
                   </div>
 
                   {/* Secondary Deck Actions: Undo & Skip */}
-                  <div className="flex items-center justify-between pt-2 border-t border-white/5">
+                  <div className="flex items-center justify-between pt-2.5 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={handleUndo}
                       disabled={voteHistory.length === 0}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white hover:bg-white/5 disabled:opacity-30 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 hover:text-zinc-950 hover:bg-slate-100 disabled:opacity-30 transition-colors cursor-pointer"
                     >
                       <Undo2 className="w-3.5 h-3.5" />
                       Kembali
@@ -843,7 +848,7 @@ export default function LevelPollingPublicPage() {
                     <button
                       type="button"
                       onClick={handleSkipPlayer}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-zinc-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-[#2474c7] hover:bg-sky-50 bg-sky-50/70 border border-sky-200/80 transition-colors cursor-pointer"
                     >
                       <span>Lewati (Belum pernah main bareng)</span>
                       <SkipForward className="w-3.5 h-3.5" />
@@ -853,13 +858,13 @@ export default function LevelPollingPublicPage() {
               </div>
             ) : (
               /* Completed All Cards in Queue */
-              <div className="my-12 p-8 rounded-3xl bg-zinc-900/80 border border-white/10 text-center space-y-4">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center mx-auto">
-                  <Check className="w-7 h-7 text-emerald-400" />
+              <div className="my-12 p-8 rounded-3xl bg-white border border-sky-100 shadow-lg text-center space-y-4">
+                <div className="w-14 h-14 rounded-2xl bg-emerald-100 border border-emerald-200 flex items-center justify-center mx-auto">
+                  <Check className="w-7 h-7 text-emerald-600" />
                 </div>
-                <h2 className="text-xl font-black text-white">Semua Kartu Sudah Kamu Cek!</h2>
-                <p className="text-sm text-zinc-400 max-w-md mx-auto">
-                  Keren! Kamu sudah menilai <strong className="text-white">{myVotedCount}</strong>{' '}
+                <h2 className="text-xl font-black text-zinc-950">Semua Kartu Sudah Kamu Cek!</h2>
+                <p className="text-sm text-slate-600 max-w-md mx-auto">
+                  Keren! Kamu sudah menilai <strong className="text-zinc-950">{myVotedCount}</strong>{' '}
                   pemain. Sekarang yuk lihat koleksi kartu hasil konsensus warga DLOB &amp; bagikan ke
                   grup WA!
                 </p>
@@ -867,7 +872,7 @@ export default function LevelPollingPublicPage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('gallery')}
-                    className="px-5 py-2.5 rounded-xl bg-white text-zinc-950 font-black text-xs hover:bg-zinc-200 transition-colors cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl bg-[#2474c7] text-white font-black text-xs hover:bg-[#1d5eb0] shadow-md transition-colors cursor-pointer"
                   >
                     Lihat Galeri Kartu
                   </button>
@@ -875,7 +880,7 @@ export default function LevelPollingPublicPage() {
                     <button
                       type="button"
                       onClick={handleResetSkipped}
-                      className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs transition-colors cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#2474c7] border border-sky-200 font-bold text-xs transition-colors cursor-pointer"
                     >
                       Tampilkan Lagi {skippedIds.size} yang Dilewati
                     </button>
@@ -908,10 +913,10 @@ export default function LevelPollingPublicPage() {
                     key={item.id}
                     type="button"
                     onClick={() => setGalleryTierFilter(item.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap border transition-colors cursor-pointer ${
                       galleryTierFilter === item.id
-                        ? 'bg-amber-400 text-zinc-950 border-amber-300'
-                        : 'bg-zinc-900/80 text-zinc-400 border-white/10 hover:text-white'
+                        ? 'bg-[#2474c7] text-white border-[#2474c7] shadow-sm'
+                        : 'bg-white text-slate-600 border-sky-200/80 hover:border-[#2474c7] hover:text-[#2474c7]'
                     }`}
                   >
                     {item.label}
@@ -922,24 +927,24 @@ export default function LevelPollingPublicPage() {
               {/* Search + Layout Toggle */}
               <div className="flex items-center gap-2">
                 <div className="relative flex-1 md:w-56">
-                  <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-sky-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={gallerySearch}
                     onChange={(e) => setGallerySearch(e.target.value)}
                     placeholder="Cari kartu pemain..."
-                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-zinc-900 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400/50"
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-sky-200 text-xs text-zinc-900 placeholder-slate-400 focus:outline-none focus:border-[#2474c7]"
                   />
                 </div>
 
-                <div className="flex items-center bg-zinc-900 p-1 rounded-xl border border-white/10 shrink-0">
+                <div className="flex items-center bg-white p-1 rounded-xl border border-sky-200 shrink-0 shadow-2xs">
                   <button
                     type="button"
                     onClick={() => setGalleryLayout('spotlight')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer ${
                       galleryLayout === 'spotlight'
-                        ? 'bg-white text-zinc-950'
-                        : 'text-zinc-400 hover:text-white'
+                        ? 'bg-[#2474c7] text-white'
+                        : 'text-slate-600 hover:text-[#2474c7]'
                     }`}
                     title="Mode Panggung 3D"
                   >
@@ -949,10 +954,10 @@ export default function LevelPollingPublicPage() {
                   <button
                     type="button"
                     onClick={() => setGalleryLayout('grid')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer ${
                       galleryLayout === 'grid'
-                        ? 'bg-white text-zinc-950'
-                        : 'text-zinc-400 hover:text-white'
+                        ? 'bg-[#2474c7] text-white'
+                        : 'text-slate-600 hover:text-[#2474c7]'
                     }`}
                     title="Mode Grid Koleksi"
                   >
@@ -964,21 +969,21 @@ export default function LevelPollingPublicPage() {
             </div>
 
             {galleryPlayers.length === 0 ? (
-              <div className="py-16 text-center rounded-3xl bg-zinc-900/60 border border-white/10 text-sm text-zinc-400">
+              <div className="py-16 text-center rounded-3xl bg-white border border-sky-100 text-sm text-slate-500">
                 Tidak ada pemain yang cocok dengan filter ini.
               </div>
             ) : galleryLayout === 'spotlight' ? (
-              /* SPOTLIGHT 3-CARD INTERACTIVE STAGE WITH TRAVELING LIGHT BEAM */
-              <div className="relative py-8 sm:py-12 rounded-3xl bg-zinc-950/70 border border-white/10 overflow-hidden">
+              /* SPOTLIGHT 3-CARD INTERACTIVE STAGE WITH BRIGHT SKY GRADIENT & TRAVELING LIGHT BEAM */
+              <div className="relative py-10 sm:py-14 rounded-[2rem] bg-gradient-to-br from-[#dceeff] via-white to-[#e6f7f1] border border-sky-200/80 shadow-[0_20px_50px_-20px_rgba(36,116,199,0.28)] overflow-hidden">
                 {/* Luminous Horizontal Beam Rail Connecting the 3 Cards (fires every 60s) */}
-                <div className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] bg-white/[0.04] overflow-hidden">
+                <div className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] bg-sky-200/80 overflow-hidden">
                   {railPulseActive && (
                     <div
                       className="dlob-rail-beam h-full w-1/3"
                       style={{
                         background:
-                          'linear-gradient(90deg, transparent, rgba(251,191,36,0.95), rgba(255,255,255,1), rgba(16,185,129,0.95), transparent)',
-                        boxShadow: '0 0 24px rgba(251,191,36,0.85)',
+                          'linear-gradient(90deg, transparent, #2474C7, #FFFFFF, #F59E0B, transparent)',
+                        boxShadow: '0 0 24px rgba(36,116,199,0.85)',
                       }}
                     />
                   )}
@@ -993,7 +998,7 @@ export default function LevelPollingPublicPage() {
                           (spotlightIndex - 1 + galleryPlayers.length) % galleryPlayers.length
                         )
                       }
-                      className="hidden md:block opacity-55 hover:opacity-80 scale-[0.82] -rotate-[5deg] transition-all duration-300 cursor-pointer"
+                      className="hidden md:block opacity-70 hover:opacity-95 scale-[0.82] -rotate-[5deg] transition-all duration-300 cursor-pointer"
                     >
                       <LevelPlayerCard
                         player={
@@ -1026,7 +1031,7 @@ export default function LevelPollingPublicPage() {
                       onClick={() =>
                         setSpotlightIndex((spotlightIndex + 1) % galleryPlayers.length)
                       }
-                      className="hidden md:block opacity-55 hover:opacity-80 scale-[0.82] rotate-[5deg] transition-all duration-300 cursor-pointer"
+                      className="hidden md:block opacity-70 hover:opacity-95 scale-[0.82] rotate-[5deg] transition-all duration-300 cursor-pointer"
                     >
                       <LevelPlayerCard
                         player={galleryPlayers[(spotlightIndex + 1) % galleryPlayers.length]}
@@ -1040,7 +1045,7 @@ export default function LevelPollingPublicPage() {
                 </div>
 
                 {/* Stage Navigation Controls */}
-                <div className="relative z-20 mt-7 flex items-center justify-center gap-4">
+                <div className="relative z-20 mt-8 flex items-center justify-center gap-4">
                   <button
                     type="button"
                     onClick={() =>
@@ -1048,16 +1053,16 @@ export default function LevelPollingPublicPage() {
                         (spotlightIndex - 1 + galleryPlayers.length) % galleryPlayers.length
                       )
                     }
-                    className="p-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white transition-colors cursor-pointer"
+                    className="p-2.5 rounded-full bg-white hover:bg-sky-50 border border-sky-200 text-[#2474c7] shadow-md transition-colors cursor-pointer"
                     aria-label="Kartu sebelumnya"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
                   <div className="text-center">
-                    <p className="text-xs font-mono text-zinc-300">
+                    <p className="text-xs font-mono font-bold text-zinc-900">
                       {spotlightIndex + 1} / {galleryPlayers.length}
                     </p>
-                    <p className="text-[10px] text-zinc-500 mt-0.5">
+                    <p className="text-[10px] font-medium text-slate-500 mt-0.5">
                       Tap kartu tengah untuk Flip 3D · Simpan PNG · Share WA
                     </p>
                   </div>
@@ -1066,7 +1071,7 @@ export default function LevelPollingPublicPage() {
                     onClick={() =>
                       setSpotlightIndex((spotlightIndex + 1) % galleryPlayers.length)
                     }
-                    className="p-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white transition-colors cursor-pointer"
+                    className="p-2.5 rounded-full bg-white hover:bg-sky-50 border border-sky-200 text-[#2474c7] shadow-md transition-colors cursor-pointer"
                     aria-label="Kartu berikutnya"
                   >
                     <ChevronRight className="w-5 h-5" />
@@ -1077,14 +1082,13 @@ export default function LevelPollingPublicPage() {
               /* GRID KOLEKSI VIEW WITH SEQUENTIAL 60s TRAVELING LIGHT WAVE */
               <div className="space-y-6">
                 <div className="relative">
-                  {/* Subtle top traveling light rail indicator */}
-                  <div className="pointer-events-none h-[2px] w-full bg-white/[0.04] rounded-full overflow-hidden mb-6">
+                  <div className="pointer-events-none h-[3px] w-full bg-sky-100 rounded-full overflow-hidden mb-6">
                     {railPulseActive && (
                       <div
                         className="dlob-rail-beam h-full w-1/3"
                         style={{
                           background:
-                            'linear-gradient(90deg, transparent, rgba(251,191,36,0.9), rgba(255,255,255,1), rgba(16,185,129,0.9), transparent)',
+                            'linear-gradient(90deg, transparent, #2474C7, #38BDF8, #F59E0B, transparent)',
                         }}
                       />
                     )}
@@ -1109,7 +1113,7 @@ export default function LevelPollingPublicPage() {
                     <button
                       type="button"
                       onClick={() => setGalleryVisibleCount((c) => c + 24)}
-                      className="px-6 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white transition-colors cursor-pointer"
+                      className="px-6 py-2.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-xs font-extrabold text-[#2474c7] shadow-sm transition-colors cursor-pointer"
                     >
                       Tampilkan Lebih Banyak ({galleryPlayers.length - galleryVisibleCount} tersisa)
                     </button>
@@ -1120,14 +1124,14 @@ export default function LevelPollingPublicPage() {
           </section>
         ) : (
           /* ================================================================ */
-          /* TAB 3: PAPAN TIER LIST & DLOB AWARDS                             */
+          /* TAB 3: PAPAN TIER LIST & DLOB AWARDS (BRIGHT COLORFUL EDITION)   */
           /* ================================================================ */
           <section className="mt-8 space-y-8">
-            {/* DLOB Awards Spotlight (5 Badge Leaders) */}
+            {/* DLOB Awards Spotlight */}
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <Award className="w-4 h-4 text-amber-400" />
-                <h2 className="text-sm font-black uppercase tracking-wider text-white">
+                <Award className="w-4 h-4 text-amber-500" />
+                <h2 className="text-sm font-black uppercase tracking-wider text-zinc-900">
                   DLOB Awards · Pemilik Julukan Terbanyak
                 </h2>
               </div>
@@ -1138,18 +1142,18 @@ export default function LevelPollingPublicPage() {
                     type="button"
                     disabled={!winner}
                     onClick={() => winner && setInspectedPlayer(winner)}
-                    className="p-3.5 rounded-2xl bg-zinc-900/80 border border-white/10 hover:border-white/25 text-left transition-all disabled:opacity-60 cursor-pointer"
+                    className={`p-4 rounded-2xl border text-left transition-all shadow-sm hover:shadow-md disabled:opacity-70 cursor-pointer ${badge.lightChipClass}`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xl">{badge.emoji}</span>
+                      <span className="text-2xl">{badge.emoji}</span>
                       {count > 0 && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-zinc-200">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-white/90 text-zinc-800 shadow-2xs">
                           {count} suara
                         </span>
                       )}
                     </div>
-                    <p className="text-xs font-black text-white mt-2">{badge.label}</p>
-                    <p className="text-[11px] text-amber-300 font-bold mt-1 truncate">
+                    <p className="text-xs font-black text-zinc-950 mt-2">{badge.label}</p>
+                    <p className="text-xs text-[#2474c7] font-extrabold mt-1 truncate">
                       {winner ? winner.name : 'Belum ada pemenang'}
                     </p>
                   </button>
@@ -1157,14 +1161,14 @@ export default function LevelPollingPublicPage() {
               </div>
             </div>
 
-            {/* Classic Tier List Rows */}
+            {/* Classic Colorful Tier List Rows */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
-                  <Trophy className="w-4 h-4 text-emerald-400" />
+                <h2 className="text-sm font-black uppercase tracking-wider text-zinc-900 flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-[#2474c7]" />
                   Papan Tier Konsensus Warga
                 </h2>
-                <span className="text-[11px] font-mono text-zinc-400">
+                <span className="text-[11px] font-mono text-slate-500">
                   Klik nama pemain untuk buka kartu FIFA-nya
                 </span>
               </div>
@@ -1174,34 +1178,32 @@ export default function LevelPollingPublicPage() {
                 return (
                   <div
                     key={tier.id}
-                    className="rounded-2xl bg-zinc-900/75 border border-white/10 overflow-hidden flex flex-col sm:flex-row"
+                    className={`rounded-2xl border overflow-hidden flex flex-col sm:flex-row shadow-sm ${tier.rowTintBg}`}
                   >
                     {/* Tier Label Column */}
                     <div
-                      className="sm:w-44 p-4 flex sm:flex-col items-center sm:items-start justify-between sm:justify-center gap-1 shrink-0"
+                      className="sm:w-48 p-4 flex sm:flex-col items-center sm:items-start justify-between sm:justify-center gap-1 shrink-0 text-white"
                       style={{
                         background: tier.surfaceGradient,
-                        borderRight: '1px solid rgba(255,255,255,0.08)',
                       }}
                     >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="font-mono text-2xl font-black"
-                          style={{ color: tier.secondaryHex }}
-                        >
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-mono text-2xl font-black text-white drop-shadow-xs">
                           {tier.shortLabel}
                         </span>
                         <div>
                           <p className="text-xs font-black text-white">{tier.title}</p>
-                          <p className="text-[10px] text-zinc-400">{tierPlayers.length} pemain</p>
+                          <p className="text-[10px] text-white/85 font-mono">
+                            {tierPlayers.length} pemain
+                          </p>
                         </div>
                       </div>
                     </div>
 
                     {/* Players List in Tier */}
-                    <div className="flex-1 p-3.5 flex flex-wrap gap-2 items-center">
+                    <div className="flex-1 p-3.5 bg-white/75 flex flex-wrap gap-2 items-center">
                       {tierPlayers.length === 0 ? (
-                        <span className="text-xs text-zinc-500 italic px-2">
+                        <span className="text-xs text-slate-400 italic px-2">
                           Belum ada pemain masuk {tier.label} — yuk mulai voting!
                         </span>
                       ) : (
@@ -1212,31 +1214,30 @@ export default function LevelPollingPublicPage() {
                               key={p.id}
                               type="button"
                               onClick={() => setInspectedPlayer(p)}
-                              className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full bg-black/50 hover:bg-white/10 border border-white/12 transition-all cursor-pointer"
+                              className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full bg-white hover:bg-sky-50 border border-slate-200 hover:border-[#2474c7]/50 shadow-2xs transition-all cursor-pointer"
                             >
                               {p.avatarUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
                                   src={p.avatarUrl}
                                   alt={p.name}
-                                  className="w-6 h-6 rounded-full object-cover border border-white/20"
+                                  className="w-6 h-6 rounded-full object-cover border border-slate-200"
                                 />
                               ) : (
                                 <span
-                                  className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black"
+                                  className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black text-white"
                                   style={{
-                                    backgroundColor: tier.badgeBg,
-                                    color: tier.badgeText,
+                                    background: tier.surfaceGradient,
                                   }}
                                 >
                                   {p.name.slice(0, 2).toUpperCase()}
                                 </span>
                               )}
-                              <span className="text-xs font-bold text-white">{p.name}</span>
+                              <span className="text-xs font-bold text-zinc-900">{p.name}</span>
                               {p.ovr && (
                                 <span
                                   className="font-mono text-[10px] font-black"
-                                  style={{ color: tier.secondaryHex }}
+                                  style={{ color: tier.accentHex }}
                                 >
                                   {p.ovr}
                                 </span>
@@ -1264,7 +1265,7 @@ export default function LevelPollingPublicPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4"
             onClick={() => setShowSelfModal(false)}
           >
             <motion.div
@@ -1272,43 +1273,42 @@ export default function LevelPollingPublicPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.94, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-3xl bg-zinc-900 border border-white/15 p-6 shadow-2xl space-y-4"
+              className="w-full max-w-md rounded-3xl bg-white border border-sky-100 p-6 shadow-2xl space-y-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#2474c7]">
                     Self-Rating Twist
                   </span>
-                  <h3 className="text-lg font-black text-white mt-0.5">
+                  <h3 className="text-lg font-black text-zinc-950 mt-0.5">
                     Menurutmu, Kamu di Level Mana?
                   </h3>
-                  <p className="text-xs text-zinc-400 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     Tebakanmu akan dibandingkan dengan suara warga DLOB di sisi belakang kartumu!
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowSelfModal(false)}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-zinc-900 hover:bg-slate-100 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Pick own name */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-zinc-300 block">Pilih Namamu</label>
+                <label className="text-xs font-bold text-slate-700 block">Pilih Namamu</label>
                 <input
                   type="text"
                   value={selfSearch}
                   onChange={(e) => setSelfSearch(e.target.value)}
                   placeholder="Ketik namamu..."
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-400"
+                  className="w-full px-3 py-2 rounded-xl bg-sky-50/60 border border-sky-200 text-xs text-zinc-900 placeholder-slate-400 focus:outline-none focus:border-[#2474c7]"
                 />
                 <select
                   value={selfSelectedPlayerId}
                   onChange={(e) => setSelfSelectedPlayerId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-800 border border-white/10 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs text-zinc-900 focus:outline-none focus:border-[#2474c7]"
                 >
                   <option value="">-- Pilih Nama Member --</option>
                   {players
@@ -1325,9 +1325,8 @@ export default function LevelPollingPublicPage() {
                 </select>
               </div>
 
-              {/* Pick Self Tier */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-zinc-300 block">
+                <label className="text-xs font-bold text-slate-700 block">
                   Tap Level Versi Diri Sendiri
                 </label>
                 <div className="grid grid-cols-5 gap-2">
@@ -1359,7 +1358,7 @@ export default function LevelPollingPublicPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setInspectedPlayer(null)}
-            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-4 gap-4"
+            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-md flex flex-col items-center justify-center p-4 gap-4"
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
@@ -1378,7 +1377,7 @@ export default function LevelPollingPublicPage() {
               <button
                 type="button"
                 onClick={() => setInspectedPlayer(null)}
-                className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer"
+                className="px-5 py-2 rounded-full bg-white hover:bg-sky-50 border border-sky-200 text-xs font-extrabold text-[#2474c7] shadow-lg flex items-center gap-1.5 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
                 Tutup

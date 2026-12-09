@@ -9,7 +9,6 @@ import {
   POLL_TIERS,
   PollBadgeId,
   PollPlayerCardData,
-  PollTier,
   getBadgeMeta,
   getSelfVsCommunityVerdict,
   getTierMeta,
@@ -19,19 +18,12 @@ import {
 
 interface LevelPlayerCardProps {
   player: PollPlayerCardData;
-  /** Override displayed tier (e.g. live preview during voting) */
   previewTier?: DisplayTier | null;
-  /** Override displayed badge (e.g. live 1-tap badge preview during voting) */
   previewBadge?: PollBadgeId | null;
-  /** Allow 3D flip on click to reveal vote breakdown & PNG download */
   flippable?: boolean;
-  /** Increments every 60 seconds to trigger the traveling light beam sweep */
   lightWaveKey?: number;
-  /** Stagger delay in ms so the light travels sequentially across adjacent cards */
   lightWaveDelayMs?: number;
-  /** Card size preset */
   size?: 'lg' | 'md' | 'sm';
-  /** Show compact voting preview hint */
   isVoteDeckCard?: boolean;
   className?: string;
 }
@@ -77,7 +69,6 @@ export default function LevelPlayerCard({
     };
   }, [lightWaveKey, lightWaveDelayMs]);
 
-  // Reset image error if player changes (important in Card Deck mode)
   useEffect(() => {
     setImgError(false);
     setIsFlipped(false);
@@ -86,9 +77,10 @@ export default function LevelPlayerCard({
   const activeTier: DisplayTier = previewTier || player.consensusTier;
   const tierMeta = getTierMeta(activeTier);
 
-  const displayedOvr = previewTier && previewTier !== 'UNRATED'
-    ? scoreToOvr(TIER_SCORE_MAP[previewTier])
-    : player.ovr;
+  const displayedOvr =
+    previewTier && previewTier !== 'UNRATED'
+      ? scoreToOvr(TIER_SCORE_MAP[previewTier])
+      : player.ovr;
 
   const activeBadgeId = previewBadge !== null ? previewBadge : player.topBadge;
   const activeBadge = getBadgeMeta(activeBadgeId);
@@ -100,10 +92,10 @@ export default function LevelPlayerCard({
     : 'DLOB';
 
   const branchBadgeClass = player.canSwitchBranch
-    ? 'bg-amber-400/20 text-amber-200 border-amber-300/40'
+    ? 'bg-amber-300/95 text-amber-950 border-white/60'
     : player.branchId === 'dlob-cikupa'
-    ? 'bg-emerald-400/20 text-emerald-200 border-emerald-300/40'
-    : 'bg-sky-400/20 text-sky-200 border-sky-300/40';
+    ? 'bg-emerald-300/95 text-emerald-950 border-white/60'
+    : 'bg-white/95 text-[#1d5eb0] border-white/80';
 
   const sizeClasses =
     size === 'lg'
@@ -155,10 +147,16 @@ export default function LevelPlayerCard({
 
   const handleShareWa = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const tierText = activeTier === 'UNRATED' ? 'Belum Dinilai' : `${tierMeta.label} (${tierMeta.title})`;
-    const ovrText = displayedOvr ? `${displayedOvr} OVR` : 'Mystery OVR';
-    const badgeText = activeBadge ? ` · Julukan: ${activeBadge.emoji} ${activeBadge.label}` : '';
-    const url = typeof window !== 'undefined' ? `${window.location.origin}/level-polling` : 'https://www.dlobcommunity.com/level-polling';
+    const tierText =
+      activeTier === 'UNRATED' ? 'Belum Dinilai' : `${tierMeta.label} (${tierMeta.title})`;
+    const ovrText = displayedOvr ? `${displayedOvr} OVR` : 'Rising Star';
+    const badgeText = activeBadge
+      ? ` · Julukan: ${activeBadge.emoji} ${activeBadge.label}`
+      : '';
+    const url =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/level-polling`
+        : 'https://www.dlobcommunity.com/level-polling';
     const text = `🏸 Kartu Level DLOB Community!\n\nPemain: *${player.name}* (${branchLabel})\nLevel Versi Warga: *${tierText}* — *${ovrText}*${badgeText}\nTotal Suara: ${player.totalVotes} voter\n\nIkutan vote & cek kartu kamu juga di sini:\n${url}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
@@ -170,12 +168,12 @@ export default function LevelPlayerCard({
       className={`relative select-none ${sizeClasses} ${className}`}
       style={{ perspective: '1250px' }}
     >
-      {/* Ambient Outer Glow Behind Card */}
+      {/* Colorful Ambient Halo Behind Card */}
       <div
         className="pointer-events-none absolute -inset-2 rounded-[28px] blur-xl transition-opacity duration-700"
         style={{
           background: tierMeta.glowRgba,
-          opacity: beamActive ? 0.72 : activeTier === 'S' ? 0.42 : 0.22,
+          opacity: beamActive ? 0.85 : activeTier === 'S' ? 0.55 : 0.34,
         }}
       />
 
@@ -189,11 +187,11 @@ export default function LevelPlayerCard({
         className={`relative w-full h-full preserve-3d ${flippable ? 'cursor-pointer' : ''}`}
       >
         {/* ================================================================ */}
-        {/* FRONT FACE — FIFA COLLECTIBLE PLAYER CARD                         */}
+        {/* FRONT FACE — BRIGHT VIBRANT FIFA COLLECTIBLE CARD                */}
         {/* ================================================================ */}
         <div
           ref={frontCaptureRef}
-          className="absolute inset-0 backface-hidden rounded-[24px] p-[2.5px] shadow-2xl overflow-hidden"
+          className="absolute inset-0 backface-hidden rounded-[24px] p-[3px] shadow-[0_20px_48px_-14px_rgba(36,116,199,0.45)] overflow-hidden"
           style={{
             background: tierMeta.borderGradient,
           }}
@@ -203,42 +201,46 @@ export default function LevelPlayerCard({
             <div
               className="pointer-events-none absolute inset-0 rounded-[24px] dlob-card-rim-glow z-30"
               style={{
-                boxShadow: `inset 0 0 24px ${tierMeta.secondaryHex}, 0 0 28px ${tierMeta.accentHex}`,
+                boxShadow: `inset 0 0 28px #FFFFFF, 0 0 32px ${tierMeta.accentHex}`,
               }}
             />
           )}
 
-          {/* Inner Metallic Card Body */}
+          {/* Inner Vibrant Metallic Card Body */}
           <div
-            className="relative w-full h-full rounded-[21.5px] overflow-hidden flex flex-col justify-between"
+            className="relative w-full h-full rounded-[21px] overflow-hidden flex flex-col justify-between"
             style={{
               background: tierMeta.surfaceGradient,
             }}
           >
+            {/* Bright Sunburst Top Light */}
+            <div className="pointer-events-none absolute -top-14 left-1/2 -translate-x-1/2 w-64 h-44 rounded-full bg-white/30 blur-2xl" />
+
             {/* Holographic / Metallic Foil Sheen */}
             <div
               className={`pointer-events-none absolute inset-0 dlob-holo-foil ${
-                activeTier === 'S' ? 'opacity-95' : 'opacity-65'
+                activeTier === 'S' ? 'opacity-100' : 'opacity-80'
               }`}
               style={{
                 backgroundImage: tierMeta.foilGradient,
               }}
             />
 
-            {/* Subtle Badminton Court Geometry Watermark */}
-            <div className="pointer-events-none absolute inset-0 opacity-[0.08]">
-              <div className="absolute top-6 left-4 right-4 bottom-24 border border-white/60 rounded-xl" />
-              <div className="absolute top-1/2 left-4 right-4 h-px bg-white/60" />
-              <div className="absolute top-6 bottom-24 left-1/2 w-px bg-white/40" />
+            {/* Crisp White Badminton Court Geometry Watermark */}
+            <div className="pointer-events-none absolute inset-0 opacity-[0.14]">
+              <div className="absolute top-5 left-4 right-4 bottom-24 border border-white rounded-xl" />
+              <div className="absolute top-1/2 left-4 right-4 h-px bg-white" />
+              <div className="absolute top-5 bottom-24 left-1/2 w-px bg-white/75" />
             </div>
 
             {/* 60-SECOND TRAVELING LIGHT BEAM SWEEP */}
             {beamActive && (
               <div className="pointer-events-none absolute inset-0 overflow-hidden z-30">
                 <div
-                  className="dlob-card-light-beam absolute -top-12 -bottom-12 w-24"
+                  className="dlob-card-light-beam absolute -top-12 -bottom-12 w-28"
                   style={{
-                    background: `linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.12) 22%, rgba(255,255,255,0.88) 50%, ${tierMeta.secondaryHex} 62%, transparent 100%)`,
+                    background:
+                      'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 22%, rgba(255,255,255,0.96) 50%, rgba(254,240,138,0.85) 66%, transparent 100%)',
                     filter: 'blur(2px)',
                   }}
                 />
@@ -247,33 +249,24 @@ export default function LevelPlayerCard({
 
             {/* TOP HEADER + FIFA LEFT STAT COLUMN + RIGHT PORTRAIT ZONE */}
             <div className="relative flex-1 px-4 pt-4 pb-1 flex">
-              {/* FIFA Top-Left Stat Column (OVR, Tier, Branch, Badge Icon) */}
-              <div className="relative z-20 flex flex-col items-center w-[72px] shrink-0 pt-1">
-                {/* OVR Score */}
-                <span
-                  className="font-mono text-[42px] sm:text-[46px] font-black leading-[0.88] tracking-tighter drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
-                  style={{ color: tierMeta.secondaryHex }}
-                >
+              {/* FIFA Top-Left Stat Column */}
+              <div className="relative z-20 flex flex-col items-center w-[74px] shrink-0 pt-1">
+                <span className="font-mono text-[42px] sm:text-[46px] font-black leading-[0.88] tracking-tighter text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.35)]">
                   {displayedOvr ?? '--'}
                 </span>
 
-                {/* Tier Letter */}
-                <span
-                  className="mt-1 font-mono text-sm font-black uppercase tracking-[0.2em]"
-                  style={{ color: tierMeta.accentHex }}
-                >
-                  {activeTier === 'UNRATED' ? 'NEW' : activeTier === 'FUN' ? 'FUN' : `TIER ${activeTier}`}
+                <span className="mt-1 font-mono text-xs font-black uppercase tracking-[0.18em] text-white/95 drop-shadow-xs">
+                  {activeTier === 'UNRATED'
+                    ? 'STAR'
+                    : activeTier === 'FUN'
+                    ? 'FUN'
+                    : `TIER ${activeTier}`}
                 </span>
 
-                {/* Engraved Divider */}
-                <div
-                  className="w-8 h-[1.5px] my-2 opacity-60"
-                  style={{ background: tierMeta.secondaryHex }}
-                />
+                <div className="w-8 h-[2px] my-2 bg-white/65 rounded-full" />
 
-                {/* Branch Crest */}
                 <span
-                  className={`px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold tracking-wider border text-center leading-tight ${branchBadgeClass}`}
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black tracking-wider border text-center leading-tight shadow-xs ${branchBadgeClass}`}
                 >
                   {branchLabel}
                 </span>
@@ -281,13 +274,13 @@ export default function LevelPlayerCard({
                 {/* Tier S Crown or Active Badge Icon */}
                 <div className="mt-2.5 flex flex-col items-center gap-1.5">
                   {activeTier === 'S' && (
-                    <div className="w-8 h-8 rounded-full bg-amber-400/20 border border-amber-300/50 flex items-center justify-center shadow-[0_0_14px_rgba(251,191,36,0.45)]">
-                      <Crown className="w-4 h-4 text-amber-200" />
+                    <div className="w-8 h-8 rounded-full bg-white/90 border border-amber-300 flex items-center justify-center shadow-md">
+                      <Crown className="w-4 h-4 text-amber-600" />
                     </div>
                   )}
                   {activeBadge && (
                     <div
-                      className="w-9 h-9 rounded-full bg-black/45 border border-white/20 flex items-center justify-center text-base shadow-lg backdrop-blur-xs"
+                      className="w-9 h-9 rounded-full bg-white/90 border border-white flex items-center justify-center text-base shadow-md"
                       title={activeBadge.label}
                     >
                       <span>{activeBadge.emoji}</span>
@@ -296,13 +289,10 @@ export default function LevelPlayerCard({
                 </div>
               </div>
 
-              {/* FIFA Hero Portrait Stage (Right / Center-Right) */}
+              {/* FIFA Hero Portrait Stage */}
               <div className="relative flex-1 flex items-end justify-center -ml-3 -mr-2 overflow-visible">
-                {/* Spotlight Halo Behind Portrait */}
-                <div
-                  className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 w-40 h-40 rounded-full blur-2xl opacity-55"
-                  style={{ background: tierMeta.accentHex }}
-                />
+                {/* Bright White-Halo Spotlight Behind Player */}
+                <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 w-40 h-40 rounded-full bg-white/40 blur-2xl" />
 
                 {showPhoto ? (
                   <div className="relative w-full h-[215px] sm:h-[235px] flex items-end justify-center">
@@ -312,34 +302,28 @@ export default function LevelPlayerCard({
                       alt={player.name}
                       crossOrigin="anonymous"
                       onError={() => setImgError(true)}
-                      className="w-[180px] sm:w-[196px] h-[205px] sm:h-[225px] object-cover object-top rounded-t-3xl drop-shadow-[0_12px_20px_rgba(0,0,0,0.75)]"
+                      className="w-[180px] sm:w-[196px] h-[205px] sm:h-[225px] object-cover object-top rounded-t-3xl drop-shadow-[0_12px_20px_rgba(0,0,0,0.32)]"
                       style={{
                         maskImage:
-                          'linear-gradient(to bottom, rgba(0,0,0,1) 66%, rgba(0,0,0,0.85) 80%, rgba(0,0,0,0) 100%)',
+                          'linear-gradient(to bottom, rgba(0,0,0,1) 68%, rgba(0,0,0,0.86) 82%, rgba(0,0,0,0) 100%)',
                         WebkitMaskImage:
-                          'linear-gradient(to bottom, rgba(0,0,0,1) 66%, rgba(0,0,0,0.85) 80%, rgba(0,0,0,0) 100%)',
+                          'linear-gradient(to bottom, rgba(0,0,0,1) 68%, rgba(0,0,0,0.86) 82%, rgba(0,0,0,0) 100%)',
                       }}
                     />
                   </div>
                 ) : (
-                  /* High-Craft FIFA Icon Medallion Fallback when no photo uploaded yet */
+                  /* Crisp Bright White & Metallic Icon Medallion */
                   <div className="relative w-full h-[200px] sm:h-[220px] flex items-center justify-center pb-3">
-                    <div
-                      className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full p-[2px] shadow-[0_14px_30px_rgba(0,0,0,0.65)]"
-                      style={{ background: tierMeta.borderGradient }}
-                    >
-                      <div className="w-full h-full rounded-full bg-zinc-950/90 flex flex-col items-center justify-center relative overflow-hidden">
-                        <div
-                          className="absolute inset-0 opacity-25"
-                          style={{ background: tierMeta.surfaceGradient }}
-                        />
-                        <span
-                          className="relative z-10 font-black text-4xl sm:text-5xl tracking-tight"
-                          style={{ color: tierMeta.secondaryHex }}
-                        >
+                    <div className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full p-[3px] bg-white/85 shadow-[0_14px_30px_rgba(0,0,0,0.22)]">
+                      <div
+                        className="w-full h-full rounded-full flex flex-col items-center justify-center relative overflow-hidden"
+                        style={{ background: tierMeta.surfaceGradient }}
+                      >
+                        <div className="absolute inset-0 bg-white/15" />
+                        <span className="relative z-10 font-black text-4xl sm:text-5xl tracking-tight text-white drop-shadow-[0_3px_8px_rgba(0,0,0,0.28)]">
                           {getInitials(player.name)}
                         </span>
-                        <span className="relative z-10 text-[9px] font-mono uppercase tracking-[0.22em] text-white/55 mt-1">
+                        <span className="relative z-10 text-[9px] font-mono font-bold uppercase tracking-[0.22em] text-white/90 mt-1">
                           DLOB ICON
                         </span>
                       </div>
@@ -348,67 +332,40 @@ export default function LevelPlayerCard({
                 )}
               </div>
 
-              {/* Top-Right Micro Flip Hint or Vote Pill */}
+              {/* Top-Right Flip Hint or Preview Pill */}
               {flippable && !isVoteDeckCard && (
-                <div className="absolute top-3 right-3 z-20 flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/45 border border-white/15 text-[9px] font-mono text-white/75 backdrop-blur-xs">
-                  <RotateCw className="w-2.5 h-2.5" />
+                <div className="absolute top-3 right-3 z-20 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/90 border border-white text-[9px] font-mono font-bold text-zinc-800 shadow-sm">
+                  <RotateCw className="w-2.5 h-2.5 text-[#2474c7]" />
                   <span>FLIP</span>
                 </div>
               )}
               {isVoteDeckCard && previewTier && (
-                <div
-                  className="absolute top-3 right-3 z-20 px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider border backdrop-blur-xs"
-                  style={{
-                    backgroundColor: tierMeta.badgeBg,
-                    color: tierMeta.badgeText,
-                    borderColor: `${tierMeta.accentHex}66`,
-                  }}
-                >
+                <div className="absolute top-3 right-3 z-20 px-2.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-white/95 text-zinc-900 shadow-sm">
                   PREVIEW
                 </div>
               )}
             </div>
 
-            {/* LOWER NAMEPLATE & FIFA STATS SECTION */}
-            <div className="relative z-20 px-4 pb-4 pt-1 bg-gradient-to-t from-black/85 via-black/60 to-transparent">
-              {/* Engraved Metallic Divider with Center Diamond */}
-              <div className="flex items-center gap-2 mb-2">
-                <div
-                  className="flex-1 h-px opacity-55"
-                  style={{
-                    background: `linear-gradient(90deg, transparent, ${tierMeta.secondaryHex})`,
-                  }}
-                />
-                <div
-                  className="w-1.5 h-1.5 rotate-45"
-                  style={{ backgroundColor: tierMeta.secondaryHex }}
-                />
-                <div
-                  className="flex-1 h-px opacity-55"
-                  style={{
-                    background: `linear-gradient(90deg, ${tierMeta.secondaryHex}, transparent)`,
-                  }}
-                />
-              </div>
-
+            {/* LOWER NAMEPLATE — CRISP FROSTED WHITE & DEEP CONTRAST BAND */}
+            <div className="relative z-20 mx-2.5 mb-2.5 px-3.5 py-3 rounded-[16px] bg-white/95 backdrop-blur-md shadow-inner border border-white">
               {/* Player Name & Tier Title */}
               <div className="text-center">
-                <h3 className="text-lg sm:text-xl font-black uppercase tracking-wide text-white truncate drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+                <h3 className="text-base sm:text-lg font-black uppercase tracking-wide text-zinc-950 truncate">
                   {player.name}
                 </h3>
                 <p
-                  className="text-[11px] font-mono font-bold uppercase tracking-[0.16em] mt-0.5"
-                  style={{ color: tierMeta.secondaryHex }}
+                  className="text-[10px] font-mono font-extrabold uppercase tracking-[0.16em] mt-0.5"
+                  style={{ color: tierMeta.accentHex }}
                 >
                   {tierMeta.title}
                 </p>
               </div>
 
               {/* Embossed Julukan Badge Row */}
-              <div className="mt-2.5 flex items-center justify-center min-h-[26px]">
+              <div className="mt-2 flex items-center justify-center min-h-[24px]">
                 {activeBadge ? (
                   <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold border shadow-sm ${activeBadge.colorClass}`}
+                    className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold border shadow-2xs ${activeBadge.colorClass}`}
                   >
                     <span>{activeBadge.emoji}</span>
                     <span>{activeBadge.label}</span>
@@ -419,39 +376,39 @@ export default function LevelPlayerCard({
                     )}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono text-zinc-400 bg-white/5 border border-white/10">
-                    <Sparkles className="w-2.5 h-2.5" />
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono text-slate-500 bg-slate-100 border border-slate-200/80">
+                    <Sparkles className="w-2.5 h-2.5 text-[#2474c7]" />
                     {isVoteDeckCard ? 'Tap 1 julukan (opsional)' : 'Belum ada julukan'}
                   </span>
                 )}
               </div>
 
               {/* FIFA 3-Column Bottom Stats Strip */}
-              <div className="mt-3 pt-2.5 border-t border-white/12 grid grid-cols-3 divide-x divide-white/12 text-center">
+              <div className="mt-2.5 pt-2 border-t border-slate-200/90 grid grid-cols-3 divide-x divide-slate-200/90 text-center">
                 <div>
-                  <p className="font-mono text-sm font-black text-white leading-none">
+                  <p className="font-mono text-sm font-black text-zinc-950 leading-none">
                     {player.totalMatches}
                   </p>
-                  <p className="text-[9px] font-mono uppercase tracking-widest text-zinc-400 mt-1">
+                  <p className="text-[9px] font-mono font-semibold uppercase tracking-widest text-slate-500 mt-1">
                     MATCH
                   </p>
                 </div>
                 <div>
                   <p
                     className="font-mono text-sm font-black leading-none"
-                    style={{ color: tierMeta.secondaryHex }}
+                    style={{ color: tierMeta.accentHex }}
                   >
                     {player.totalMatches > 0 ? `${player.winRate}%` : '—'}
                   </p>
-                  <p className="text-[9px] font-mono uppercase tracking-widest text-zinc-400 mt-1">
+                  <p className="text-[9px] font-mono font-semibold uppercase tracking-widest text-slate-500 mt-1">
                     WIN%
                   </p>
                 </div>
                 <div>
-                  <p className="font-mono text-sm font-black text-white leading-none">
+                  <p className="font-mono text-sm font-black text-zinc-950 leading-none">
                     {player.totalVotes}
                   </p>
-                  <p className="text-[9px] font-mono uppercase tracking-widest text-zinc-400 mt-1">
+                  <p className="text-[9px] font-mono font-semibold uppercase tracking-widest text-slate-500 mt-1">
                     SUARA
                   </p>
                 </div>
@@ -461,38 +418,39 @@ export default function LevelPlayerCard({
         </div>
 
         {/* ================================================================ */}
-        {/* BACK FACE — VOTE DISTRIBUTION, JULUKAN & SELF VS COMMUNITY TWIST */}
+        {/* BACK FACE — BRIGHT WHITE CLEAN STATS & VERDICT                   */}
         {/* ================================================================ */}
         <div
-          className="absolute inset-0 backface-hidden rounded-[24px] p-[2.5px] shadow-2xl overflow-hidden"
+          className="absolute inset-0 backface-hidden rounded-[24px] p-[3px] shadow-[0_20px_48px_-14px_rgba(36,116,199,0.38)] overflow-hidden"
           style={{
             transform: 'rotateY(180deg)',
             background: tierMeta.borderGradient,
           }}
         >
-          <div className="relative w-full h-full rounded-[21.5px] bg-[#0b0d12] p-4 flex flex-col justify-between text-white overflow-hidden">
-            {/* Top Subtle Ambient */}
+          <div className="relative w-full h-full rounded-[21px] bg-white p-4 flex flex-col justify-between text-zinc-900 overflow-hidden">
+            {/* Soft Sky/Tier Top Wash */}
             <div
-              className="pointer-events-none absolute -top-12 right-0 w-40 h-40 rounded-full blur-3xl opacity-25"
+              className="pointer-events-none absolute -top-12 right-0 w-40 h-40 rounded-full blur-3xl opacity-20"
               style={{ background: tierMeta.accentHex }}
             />
 
             {/* Header */}
-            <div className="relative z-10 flex items-start justify-between gap-2 pb-2.5 border-b border-white/10">
+            <div className="relative z-10 flex items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
               <div className="min-w-0">
-                <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+                <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#2474c7]">
                   Rincian Suara Warga
                 </p>
-                <h4 className="text-base font-black text-white truncate">{player.name}</h4>
+                <h4 className="text-base font-black text-zinc-950 truncate">{player.name}</h4>
               </div>
               <span
-                className="px-2 py-0.5 rounded-md font-mono text-xs font-black shrink-0"
+                className="px-2.5 py-0.5 rounded-full font-mono text-xs font-black shrink-0 border"
                 style={{
                   backgroundColor: tierMeta.badgeBg,
                   color: tierMeta.badgeText,
+                  borderColor: `${tierMeta.accentHex}44`,
                 }}
               >
-                {displayedOvr ? `${displayedOvr} OVR` : 'NEW'}
+                {displayedOvr ? `${displayedOvr} OVR` : 'STAR'}
               </span>
             </div>
 
@@ -500,16 +458,17 @@ export default function LevelPlayerCard({
             <div className="relative z-10 space-y-1.5 my-2">
               {POLL_TIERS.map((t) => {
                 const count = player.tierCounts[t.id] || 0;
-                const pct = player.totalVotes > 0 ? Math.round((count / player.totalVotes) * 100) : 0;
+                const pct =
+                  player.totalVotes > 0 ? Math.round((count / player.totalVotes) * 100) : 0;
                 return (
                   <div key={t.id} className="flex items-center gap-2 text-[11px]">
                     <span
                       className="w-8 font-mono font-black text-left"
-                      style={{ color: t.secondaryHex }}
+                      style={{ color: t.accentHex }}
                     >
                       {t.shortLabel}
                     </span>
-                    <div className="flex-1 h-2 rounded-full bg-white/8 overflow-hidden">
+                    <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{
@@ -518,7 +477,7 @@ export default function LevelPlayerCard({
                         }}
                       />
                     </div>
-                    <span className="w-9 text-right font-mono text-[10px] text-zinc-400">
+                    <span className="w-9 text-right font-mono text-[10px] font-bold text-slate-600">
                       {pct}%
                     </span>
                   </div>
@@ -527,9 +486,9 @@ export default function LevelPlayerCard({
             </div>
 
             {/* Top Julukan Breakdown */}
-            <div className="relative z-10 py-2 border-t border-white/10">
-              <p className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 mb-1.5 flex items-center gap-1">
-                <Trophy className="w-3 h-3 text-amber-400" />
+            <div className="relative z-10 py-2 border-t border-slate-100">
+              <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center gap-1">
+                <Trophy className="w-3 h-3 text-amber-500" />
                 Julukan Terbanyak
               </p>
               {topBadgesSorted.length > 0 ? (
@@ -537,7 +496,7 @@ export default function LevelPlayerCard({
                   {topBadgesSorted.map((b) => (
                     <span
                       key={b.id}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${b.colorClass}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${b.colorClass}`}
                     >
                       <span>{b.emoji}</span>
                       <span>{b.shortLabel}</span>
@@ -546,41 +505,39 @@ export default function LevelPlayerCard({
                   ))}
                 </div>
               ) : (
-                <p className="text-[11px] text-zinc-500 italic">Belum ada julukan masuk</p>
+                <p className="text-[11px] text-slate-400 italic">Belum ada julukan masuk</p>
               )}
             </div>
 
             {/* Self-Assessment vs Community Verdict Twist */}
-            <div className="relative z-10 rounded-xl p-2.5 bg-white/[0.04] border border-white/10">
-              <p className="text-[9px] font-mono uppercase tracking-wider text-zinc-400 flex items-center gap-1">
+            <div className="relative z-10 rounded-xl p-2.5 bg-sky-50/80 border border-sky-100">
+              <p className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#2474c7] flex items-center gap-1">
                 <Users className="w-3 h-3" />
                 Kata Diri Sendiri vs Warga
               </p>
               <p
-                className={`text-xs font-extrabold mt-0.5 ${
+                className={`text-xs font-black mt-0.5 ${
                   verdict.tone === 'humble'
-                    ? 'text-emerald-400'
+                    ? 'text-emerald-600'
                     : verdict.tone === 'confident'
-                    ? 'text-amber-400'
+                    ? 'text-amber-600'
                     : verdict.tone === 'accurate'
-                    ? 'text-sky-400'
-                    : 'text-zinc-300'
+                    ? 'text-[#2474c7]'
+                    : 'text-slate-700'
                 }`}
               >
                 {verdict.title}
               </p>
-              <p className="text-[10px] text-zinc-400 leading-snug mt-0.5">
-                {verdict.subtitle}
-              </p>
+              <p className="text-[10px] text-slate-600 leading-snug mt-0.5">{verdict.subtitle}</p>
             </div>
 
             {/* Action Buttons: Download PNG & Share WA */}
-            <div className="relative z-10 grid grid-cols-2 gap-2 pt-2.5 border-t border-white/10">
+            <div className="relative z-10 grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-100">
               <button
                 type="button"
                 onClick={handleDownloadPng}
                 disabled={downloading}
-                className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white text-zinc-950 hover:bg-zinc-200 text-[11px] font-bold transition-colors disabled:opacity-50"
+                className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#2474c7] hover:bg-[#1d5eb0] text-white text-[11px] font-bold transition-colors shadow-sm disabled:opacity-50"
               >
                 <Download className="w-3.5 h-3.5" />
                 {downloading ? 'Saving...' : 'Simpan PNG'}
@@ -588,7 +545,7 @@ export default function LevelPlayerCard({
               <button
                 type="button"
                 onClick={handleShareWa}
-                className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/35 text-[11px] font-bold transition-colors"
+                className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold transition-colors shadow-sm"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 Share WA
