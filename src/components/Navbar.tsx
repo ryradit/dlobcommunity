@@ -25,7 +25,7 @@ export default function Navbar() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const { user, loading, isAdmin, signOut, signInWithGoogle } = useAuth();
   const pathname = usePathname();
-  const isHome = pathname === '/';
+  const isHome = pathname === '/' || pathname === '/level-polling';
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const dashboardLink = isAdmin ? '/admin' : '/dashboard';
@@ -71,6 +71,7 @@ export default function Navbar() {
   const navLinks = [
     { href: '/', label: 'Beranda' },
     { href: '/tentang', label: 'Tentang' },
+    { href: '/level-polling', label: 'Polling Level' },
     { href: '/galeri', label: 'Galeri' },
     { href: '/store', label: 'Store' },
     { href: '/artikel', label: 'Artikel' },

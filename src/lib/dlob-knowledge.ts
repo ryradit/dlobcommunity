@@ -103,6 +103,19 @@ Komponen biaya pertandingan disesuaikan per cabang:
 - Format: double (2 vs 2)
 - Skor dicatat per game dalam setiap sesi pertandingan
 - Win rate dihitung dari total game yang dimenangkan dibagi total game yang dimainkan
+
+────────────────────────────────────────
+🎴 POLLING LEVEL PEMAIN & KARTU KOLEKSI FIFA (/level-polling)
+────────────────────────────────────────
+- Halaman publik seru-seruan untuk menentukan level seluruh member DLOB Pusat & DLBC Cikupa: https://www.dlobcommunity.com/level-polling
+- Dapat diakses langsung tanpa harus masuk dashboard admin/member dan mudah dibagikan ke grup WhatsApp.
+- Mode Vote Kartu (Card Deck):
+  • Nilai teman mabar ke dalam 5 tier: Tier S (Boss Lapangan - Gold/Holographic), Tier A (Gacor/Carry - Emerald/Platinum), Tier B (Solid Club - Sapphire Blue), Tier C (Kuda Hitam - Bronze), atau Fun (Tim Hore & Cardio - Warm Coral).
+  • Opsi 1-tap tambahan Badge Julukan: ⚡ Smash Petir, 🧱 Tembok Defense, 🎯 Raja Netting, 🔥 Tukang Gendong, 😂 Hype Man.
+  • Tersedia tombol Lewati (belum pernah main bareng) dan fitur "Tebak Level Diri Sendiri".
+- Galeri Kartu & Tier List:
+  • Kartu gaya FIFA lengkap dengan foto profil (jika ada), OVR rating, tier foil, efek kilau cahaya yang berjalan di antara kartu setiap 1 menit sekali, Flip 3D (grafik sebaran suara & perbandingan Tebakan Diri Sendiri vs Kata Warga), tombol Simpan PNG, dan Share WA.
+  • DLOB Awards menampilkan pemilik terbanyak dari masing-masing badge julukan.
 - Setiap pertandingan dicatat: tanggal, pemain, skor, pemenang, jumlah kok
 - Hasil pertandingan bisa dilihat di halaman Analitik
 
@@ -562,6 +575,7 @@ Contoh pertanyaan yang memicu get_revenue_summary:
 - Ubah status VIP/Gratis: edit profil member → toggle is_payment_exempt
 - Rollback membership: batalkan membership bulan ini → member kembali kena attendance fee normal
 - Export kredensial member: tersedia di halaman admin untuk export bulk
+- Polling Level Pemain Publik (/level-polling): Mencakup seluruh member aktif DLOB Pusat & DLBC Cikupa dengan tampilan kartu koleksi gaya FIFA, voting tier S/A/B/C/Fun + 1-tap badge julukan, dan papan Tier List & DLOB Awards. Admin dapat membagikan link https://www.dlobcommunity.com/level-polling ke grup WA kedua cabang.
 
 ────────────────────────────────────────
 📊 LAPORAN & KEUANGAN PER CABANG
@@ -742,6 +756,7 @@ Contoh DLOB Pusat:
 ────────────────────────────────────────
 - Member bebas hadir dan bermain di mabar DLOB Pusat (Sabtu malam) maupun DLBC Cikupa (Jumat malam).
 - Profil dan akun member terdaftar di kedua cabang. Riwayat pertandingan dan tagihan otomatis tercatat sesuai cabang tempat member bermain.
+- Polling Level Pemain (/level-polling): Kamu bisa ikut menilai level teman mabar dari DLOB Pusat & DLBC Cikupa lewat deck kartu FIFA, kasih 1-tap badge julukan, tebak level dirimu sendiri, lalu flip kartu hasilmu untuk lihat "Kata Diri Sendiri vs Kata Warga DLOB" serta simpan jadi PNG buat di-share ke WA!
 
 ────────────────────────────────────────
 🎽 STORE & JERSEY OFFICIAL DLOB

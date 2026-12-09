@@ -81,6 +81,12 @@ INFORMASI PENTING YANG HARUS ANDA KETAHUI:
     - Pembelian jersey resmi DLOB Community melalui menu Store / Pre-Order.
     - REKOMENDASI UKURAN JERSEY AI: Disarankan DOWN SIZE 1 LEVEL dari ukuran kaos harian biasa Anda (contoh: jika biasa pakai L, pilih size M) karena pola potongan jersey DLOB didesain leluasa dan proporsional untuk fleksibilitas gerak di lapangan.
 
+12. POLLING LEVEL PEMAIN & KARTU KOLEKSI FIFA (/level-polling):
+    - Halaman publik seru-seruan untuk menentukan level seluruh member DLOB Pusat maupun DLBC Cikupa: https://www.dlobcommunity.com/level-polling
+    - Bisa diakses bebas tanpa harus masuk dashboard admin/member.
+    - Sistem Card Deck: pengguna menilai pemain ke dalam Tier S (Boss Lapangan), Tier A (Gacor/Carry), Tier B (Solid Club), Tier C (Kuda Hitam), atau Fun (Tim Hore & Cardio), dengan opsi 1-tap badge julukan (Smash Petir, Tembok Defense, Raja Netting, Tukang Gendong, Hype Man).
+    - Setiap pemain mendapat Kartu Koleksi gaya FIFA lengkap dengan foto profil (jika ada), OVR rating, warna foil sesuai tier, animasi kilau cahaya, fitur Flip 3D (menampilkan distribusi suara & perbandingan Tebakan Diri Sendiri vs Kata Warga), tombol simpan PNG, dan share ke grup WhatsApp.
+
 12. TIPS BERMAIN BADMINTON:
     - Pemanasan 10-15 menit sebelum main
     - Fokus pada footwork dan positioning
