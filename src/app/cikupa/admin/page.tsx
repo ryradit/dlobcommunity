@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { StatCardSkeleton, ActivityItemSkeleton } from '@/components/LoadingSkeletons';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
 import SystemHealthMonitor from '@/components/admin/SystemHealthMonitor';
 import BranchBadge from '@/components/BranchBadge';
@@ -46,27 +46,10 @@ interface PerformanceMember {
   type: 'win' | 'loss';
 }
 
-interface SessionRevenuePoint {
-  dateKey: string;
-  shortLabel: string;
-  fullLabel: string;
-  lapangan: number;
-  kok: number;
-  total: number;
-  players: number;
-  matches: number;
-}
-
-interface MonthlyRevenuePoint {
-  monthKey: string;
-  shortLabel: string;
-  fullLabel: string;
-  lapangan: number;
-  kok: number;
-  total: number;
-  sessions: number;
-  matches: number;
-  isCurrentMonth: boolean;
+interface RevenueData {
+  month: string;
+  label: string;
+  amount: number;
 }
 
 const toLocalDateKey = (dateStr?: string | null): string | null => {
@@ -80,18 +63,10 @@ const toLocalDateKey = (dateStr?: string | null): string | null => {
   return `${y}-${m}-${day}`;
 };
 
-const parseLocalDate = (dateKey: string): Date => {
-  const [y, m, d] = dateKey.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
-};
-
-const formatYAxisCurrency = (v: number): string => {
-  if (v === 0) return 'Rp 0';
-  if (v >= 1_000_000) {
-    const jt = v / 1_000_000;
-    return `Rp ${Number.isInteger(jt) ? jt : jt.toFixed(1)}jt`;
-  }
-  return `Rp ${Math.round(v / 1000)}k`;
+const formatYAxisShort = (v: number): string => {
+  if (v === 0) return '0';
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  return `${Math.round(v / 1000)}k`;
 };
 
 export default function CikupaAdminPage() {
@@ -107,12 +82,11 @@ export default function CikupaAdminPage() {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [topPerformers, setTopPerformers] = useState<PerformanceMember[]>([]);
   const [mostActivePlayers, setMostActivePlayers] = useState<{ id: string; name: string; matches: number }[]>([]);
-  const [chartMode, setChartMode] = useState<'session' | 'monthly'>('session');
-  const [sessionRevenueData, setSessionRevenueData] = useState<SessionRevenuePoint[]>([]);
-  const [monthlyRevenueData, setMonthlyRevenueData] = useState<MonthlyRevenuePoint[]>([]);
+  const [revenueData, setRevenueData] = useState<RevenueData[]>([]);
   const [totalRevenue, setTotalRevenue] = useState(0);
-  const [avgSessionRevenue, setAvgSessionRevenue] = useState(0);
-  const [totalSessionCount, setTotalSessionCount] = useState(0);
+  const [totalAllRevenue, setTotalAllRevenue] = useState(0);
+  const [revenueChange, setRevenueChange] = useState(0);
+  const [revenuePeriodLabel, setRevenuePeriodLabel] = useState('Sejak mulai aktif hingga sekarang');
 
   // QRIS shortcut modal state
   const [showQrisModal, setShowQrisModal] = useState(false);
@@ -200,7 +174,7 @@ export default function CikupaAdminPage() {
         activityList.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
         if (mounted) setActivities(activityList.slice(0, 8));
 
-        // 3. Fetch DLBC matches + paid match_members in parallel for revenue charts & player stats
+        // 3. Fetch DLBC matches + paid match_members in parallel (same structure as DLOB Pusat, auto-starting from first active month)
         const [{ data: dlbcMatches }, { data: paidMembers }] = await Promise.all([
           supabase
             .from('matches')
@@ -210,129 +184,53 @@ export default function CikupaAdminPage() {
             .limit(500),
           supabase
             .from('match_members')
-            .select('match_id, member_name, amount_due, attendance_fee, total_amount, paid_at')
+            .select('match_id, total_amount, paid_at')
             .eq('branch_id', BRANCH_ID)
             .eq('payment_status', 'paid')
             .limit(5000),
         ]);
 
         const matchDateById = new Map<string, string>();
-        const matchesPerDate: Record<string, number> = {};
-
         (dlbcMatches || []).forEach(m => {
           const dk = toLocalDateKey(m.match_date || m.created_at);
-          if (dk) {
-            matchDateById.set(m.id, dk);
-            matchesPerDate[dk] = (matchesPerDate[dk] || 0) + 1;
-          }
+          if (dk) matchDateById.set(m.id, dk);
         });
 
-        const sessionAcc: Record<
-          string,
-          { lapangan: number; kok: number; total: number; players: Set<string>; matchIds: Set<string> }
-        > = {};
+        const monthAcc: Record<string, number> = {};
+        let cumulativeTotal = 0;
 
         (paidMembers || []).forEach(row => {
           const dk = matchDateById.get(row.match_id) || toLocalDateKey(row.paid_at);
           if (!dk) return;
-
-          const lapangan = Math.max(0, Number(row.attendance_fee || 0));
-          const rawTotal = Math.max(0, Number(row.total_amount || 0));
-          const rawKok = Math.max(0, Number(row.amount_due || 0));
-          const kok = rawTotal >= lapangan ? Math.max(0, rawTotal - lapangan) : rawKok;
-          const total = lapangan + kok;
-
-          if (!sessionAcc[dk]) {
-            sessionAcc[dk] = { lapangan: 0, kok: 0, total: 0, players: new Set(), matchIds: new Set() };
-          }
-          sessionAcc[dk].lapangan += lapangan;
-          sessionAcc[dk].kok += kok;
-          sessionAcc[dk].total += total;
-          if (row.member_name) {
-            sessionAcc[dk].players.add(row.member_name.trim().toLowerCase());
-          }
-          if (row.match_id) {
-            sessionAcc[dk].matchIds.add(row.match_id);
-          }
-        });
-
-        // Build Per-Session (Jumat mabar) series sorted chronologically, keeping latest 10 sessions
-        const allSessionKeys = Object.keys(sessionAcc).sort();
-        const allSessionPoints: SessionRevenuePoint[] = allSessionKeys.map(dk => {
-          const entry = sessionAcc[dk];
-          const dt = parseLocalDate(dk);
-          return {
-            dateKey: dk,
-            shortLabel: dt.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
-            fullLabel: dt.toLocaleDateString('id-ID', {
-              weekday: 'short',
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            }),
-            lapangan: entry.lapangan,
-            kok: entry.kok,
-            total: entry.total,
-            players: entry.players.size,
-            matches: Math.max(matchesPerDate[dk] || 0, entry.matchIds.size),
-          };
-        });
-
-        const recentSessionPoints = allSessionPoints.slice(-10);
-        const avgPerSess =
-          allSessionPoints.length > 0
-            ? Math.round(allSessionPoints.reduce((s, p) => s + p.total, 0) / allSessionPoints.length)
-            : 0;
-
-        // Build Monthly series auto-trimmed from first active month (no pre-launch zero months)
-        const monthAcc: Record<
-          string,
-          { lapangan: number; kok: number; total: number; sessions: number; matches: number }
-        > = {};
-
-        allSessionPoints.forEach(sp => {
-          const mk = sp.dateKey.slice(0, 7);
-          if (!monthAcc[mk]) {
-            monthAcc[mk] = { lapangan: 0, kok: 0, total: 0, sessions: 0, matches: 0 };
-          }
-          monthAcc[mk].lapangan += sp.lapangan;
-          monthAcc[mk].kok += sp.kok;
-          monthAcc[mk].total += sp.total;
-          monthAcc[mk].sessions += 1;
-          monthAcc[mk].matches += sp.matches;
+          const amount = Number(row.total_amount || 0);
+          const mk = dk.slice(0, 7);
+          monthAcc[mk] = (monthAcc[mk] || 0) + amount;
+          cumulativeTotal += amount;
         });
 
         const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const activeMonthKeys = Object.keys(monthAcc).sort();
-        const monthlyPoints: MonthlyRevenuePoint[] = [];
+        const activeMonthKeys = Object.keys(monthAcc).filter(mk => monthAcc[mk] > 0).sort();
+        const chartData: RevenueData[] = [];
 
         if (activeMonthKeys.length > 0) {
           const firstKey = activeMonthKeys[0];
-          const lastKey = activeMonthKeys[activeMonthKeys.length - 1] > currentMonthKey
-            ? activeMonthKeys[activeMonthKeys.length - 1]
-            : currentMonthKey;
+          const lastKey =
+            activeMonthKeys[activeMonthKeys.length - 1] > currentMonthKey
+              ? activeMonthKeys[activeMonthKeys.length - 1]
+              : currentMonthKey;
 
           const [startY, startM] = firstKey.split('-').map(Number);
           const [endY, endM] = lastKey.split('-').map(Number);
-          const spansMultipleYears = startY !== endY;
 
           let y = startY;
           let m = startM;
           while (y < endY || (y === endY && m <= endM)) {
             const mk = `${y}-${String(m).padStart(2, '0')}`;
             const d = new Date(y, m - 1, 1);
-            const acc = monthAcc[mk] || { lapangan: 0, kok: 0, total: 0, sessions: 0, matches: 0 };
-            const shortMonth = d.toLocaleDateString('id-ID', { month: 'short' });
-            monthlyPoints.push({
-              monthKey: mk,
-              shortLabel: spansMultipleYears ? `${shortMonth} '${String(y).slice(-2)}` : shortMonth,
-              fullLabel: d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }),
-              lapangan: acc.lapangan,
-              kok: acc.kok,
-              total: acc.total,
-              sessions: acc.sessions,
-              matches: acc.matches,
-              isCurrentMonth: mk === currentMonthKey,
+            chartData.push({
+              month: mk,
+              label: d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }),
+              amount: monthAcc[mk] || 0,
             });
             m += 1;
             if (m > 12) {
@@ -342,15 +240,24 @@ export default function CikupaAdminPage() {
           }
         }
 
-        const trimmedMonthlyPoints = monthlyPoints.slice(-12);
-        const currentMonthTotal = monthAcc[currentMonthKey]?.total || 0;
+        const currentMonthTotal = monthAcc[currentMonthKey] || 0;
+        let changePct = 0;
+        if (chartData.length >= 2) {
+          const last = chartData[chartData.length - 1].amount;
+          const prev = chartData[chartData.length - 2].amount;
+          changePct = prev > 0 ? ((last - prev) / prev) * 100 : 0;
+        }
 
         if (mounted) {
-          setSessionRevenueData(recentSessionPoints);
-          setMonthlyRevenueData(trimmedMonthlyPoints);
+          setRevenueData(chartData);
           setTotalRevenue(currentMonthTotal);
-          setAvgSessionRevenue(avgPerSess);
-          setTotalSessionCount(allSessionPoints.length);
+          setTotalAllRevenue(cumulativeTotal);
+          setRevenueChange(changePct);
+          if (chartData.length > 0) {
+            setRevenuePeriodLabel(`${chartData[0].label} hingga sekarang`);
+          } else {
+            setRevenuePeriodLabel('Sejak mulai aktif hingga sekarang');
+          }
         }
 
         // 4. Compute Top Performers & Most Active in DLBC from recent 100 matches
@@ -526,193 +433,67 @@ export default function CikupaAdminPage() {
         </motion.div>
       </div>
 
-      {/* Revenue Chart Section */}
-      <div className="glass-premium p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-5 gap-4">
+      {/* ── Revenue Chart (matching DLOB Pusat AreaChart style) ── */}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 32, delay: 0.22 }}
+        className="glass-premium p-5 sm:p-6 revenue-chart"
+      >
+        <div className="flex items-start justify-between mb-5">
           <div>
-            <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <BarChart3 className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
-              {chartMode === 'session' ? 'Pendapatan DLBC Per Sesi Mabar' : 'Pendapatan Bulanan DLBC'}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-              {chartMode === 'session'
-                ? 'Rincian kas masuk lunas per hari main (Biaya Lapangan & Kok)'
-                : 'Ringkasan kas masuk sejak DLBC mulai aktif (otomatis tanpa bulan kosong)'}
-            </p>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Pertumbuhan Pendapatan</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{revenuePeriodLabel}</p>
           </div>
-
-          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 sm:gap-4">
-            {/* Mode Toggle */}
-            <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-zinc-800/80 border border-slate-200/70 dark:border-white/10">
-              <button
-                type="button"
-                onClick={() => setChartMode('session')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  chartMode === 'session'
-                    ? 'bg-white dark:bg-zinc-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
-                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
-                }`}
-              >
-                Per Sesi
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartMode('monthly')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  chartMode === 'monthly'
-                    ? 'bg-white dark:bg-zinc-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
-                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
-                }`}
-              >
-                Bulanan
-              </button>
+          <div className="flex items-center gap-2">
+            <div className="text-right">
+              <p className="text-xs text-slate-400 dark:text-slate-500">Total</p>
+              <p className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                {totalAllRevenue >= 1_000_000
+                  ? `Rp ${(totalAllRevenue / 1_000_000).toFixed(1)}M`
+                  : `Rp ${totalAllRevenue.toLocaleString('id-ID')}`}
+              </p>
             </div>
-
-            {/* Honest Metric Summary */}
-            <div className="flex items-center gap-2.5 pl-1">
-              <div className="text-right">
-                <div className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
-                  {chartMode === 'session' ? 'Rata-rata / Sesi' : 'Bulan Berjalan'}
-                </div>
-                <div className="text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                  Rp {(chartMode === 'session' ? avgSessionRevenue : totalRevenue).toLocaleString('id-ID')}
-                </div>
-              </div>
-              <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                {chartMode === 'session'
-                  ? `${totalSessionCount} Sesi`
-                  : new Date().toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })}
-              </span>
+            <div className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold ${revenueChange >= 0 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'}`}>
+              {revenueChange >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+              {revenueChange >= 0 ? '+' : ''}{revenueChange.toFixed(1)}%
             </div>
           </div>
-        </div>
-
-        {/* Inline Legend */}
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-200/70 dark:border-white/5">
-          <div className="flex items-center gap-4 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-zinc-300">
-              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-              Biaya Lapangan
-            </span>
-            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-zinc-300">
-              <span className="w-2.5 h-2.5 rounded-sm bg-sky-400" />
-              Biaya Kok
-            </span>
-          </div>
-          <span className="text-[11px] text-slate-400 dark:text-zinc-500">
-            {chartMode === 'session'
-              ? `Menampilkan ${sessionRevenueData.length} sesi terakhir · berdasarkan tanggal main`
-              : `${monthlyRevenueData.length} bulan aktif · bulan berjalan belum tutup buku`}
-          </span>
         </div>
 
         {loading ? (
-          <div className="h-64 flex items-center justify-center text-slate-400 dark:text-zinc-500 text-xs gap-2">
-            <Loader2 className="w-5 h-5 animate-spin text-emerald-500" />
-            <span>Memuat data pendapatan DLBC...</span>
+          <div className="h-64 flex items-center justify-center">
+            <span className="text-sm text-slate-400 dark:text-slate-500">Memuat grafik...</span>
           </div>
-        ) : (chartMode === 'session' ? sessionRevenueData.length === 0 : monthlyRevenueData.length === 0) ? (
-          <div className="h-64 flex flex-col items-center justify-center text-center text-slate-400 dark:text-zinc-500 text-xs gap-2">
-            <BarChart3 className="w-8 h-8 opacity-40" />
-            <p>Belum ada data pembayaran lunas yang tercatat di DLBC.</p>
+        ) : revenueData.length === 0 ? (
+          <div className="h-64 flex flex-col items-center justify-center gap-2">
+            <DollarSign className="w-8 h-8 text-slate-300 dark:text-slate-600" strokeWidth={1.5} />
+            <p className="text-sm text-slate-400 dark:text-slate-500">Data pendapatan belum tersedia</p>
           </div>
         ) : (
-          <div className="h-64 w-full">
+          <div className="h-64 rounded-xl overflow-hidden">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={chartMode === 'session' ? sessionRevenueData : monthlyRevenueData}
-                margin={{ top: 10, right: 12, left: 4, bottom: 0 }}
-                barCategoryGap="24%"
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#94a3b825" />
-                <XAxis
-                  dataKey="shortLabel"
-                  stroke="#94a3b8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={{ stroke: '#94a3b835' }}
-                />
-                <YAxis
-                  width={68}
-                  stroke="#94a3b8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={formatYAxisCurrency}
-                />
+              <AreaChart data={revenueData} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="dlbcRevenueGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.3} />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
+                <XAxis dataKey="label" stroke="#94a3b8" tick={{ fill: '#94a3b8', fontSize: 10 }} tickLine={false} axisLine={false} angle={-35} textAnchor="end" height={60} />
+                <YAxis stroke="#94a3b8" tick={{ fill: '#94a3b8', fontSize: 10 }} tickLine={false} axisLine={false} tickFormatter={formatYAxisShort} />
                 <Tooltip
-                  cursor={{ fill: 'rgba(148, 163, 184, 0.08)', radius: 8 }}
-                  content={({ active, payload }) => {
-                    if (!active || !payload || payload.length === 0) return null;
-                    const item = payload[0]?.payload as SessionRevenuePoint & MonthlyRevenuePoint;
-                    return (
-                      <div className="rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-white/10 shadow-xl p-3 min-w-[205px] text-xs">
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="font-bold text-slate-900 dark:text-white">
-                            {item.fullLabel}
-                          </span>
-                          {chartMode === 'monthly' && item.isCurrentMonth && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                              Berjalan
-                            </span>
-                          )}
-                        </div>
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-4">
-                            <span className="flex items-center gap-1.5 text-slate-500 dark:text-zinc-400">
-                              <span className="w-2 h-2 rounded-sm bg-emerald-500" />
-                              Biaya Lapangan
-                            </span>
-                            <span className="font-semibold text-slate-800 dark:text-zinc-200 tabular-nums">
-                              Rp {item.lapangan.toLocaleString('id-ID')}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-4">
-                            <span className="flex items-center gap-1.5 text-slate-500 dark:text-zinc-400">
-                              <span className="w-2 h-2 rounded-sm bg-sky-400" />
-                              Biaya Kok
-                            </span>
-                            <span className="font-semibold text-slate-800 dark:text-zinc-200 tabular-nums">
-                              Rp {item.kok.toLocaleString('id-ID')}
-                            </span>
-                          </div>
-                          <div className="pt-1.5 mt-1.5 border-t border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-4">
-                            <span className="font-bold text-slate-700 dark:text-zinc-300">Total Masuk</span>
-                            <span className="font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                              Rp {item.total.toLocaleString('id-ID')}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-white/5 text-[11px] text-slate-400 dark:text-zinc-500">
-                          {chartMode === 'session'
-                            ? `${item.players} pemain · ${item.matches} match`
-                            : `${item.sessions} sesi mabar · ${item.matches} match`}
-                        </div>
-                      </div>
-                    );
-                  }}
+                  contentStyle={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', padding: '8px 12px', color: '#0f172a' }}
+                  formatter={(value: any) => [`Rp ${Number(value).toLocaleString('id-ID')}`, 'Pendapatan']}
+                  cursor={{ stroke: '#10b981', strokeWidth: 1, strokeDasharray: '4 4' }}
                 />
-                <Bar
-                  dataKey="lapangan"
-                  name="Biaya Lapangan"
-                  stackId="revenue"
-                  fill={ACCENT}
-                  maxBarSize={44}
-                  radius={[0, 0, 0, 0]}
-                />
-                <Bar
-                  dataKey="kok"
-                  name="Biaya Kok"
-                  stackId="revenue"
-                  fill="#38BDF8"
-                  maxBarSize={44}
-                  radius={[6, 6, 0, 0]}
-                />
-              </BarChart>
+                <Area type="monotone" dataKey="amount" stroke="#10b981" strokeWidth={2} fill="url(#dlbcRevenueGradient)" dot={false} activeDot={{ r: 5, fill: '#10b981', stroke: '#fff', strokeWidth: 2 }} animationDuration={1200} animationEasing="ease-in-out" />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         )}
-      </div>
+      </motion.div>
 
       {/* Grid: Live Activity Feed + Top Performers + Most Active */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
