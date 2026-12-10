@@ -39,6 +39,55 @@ type SortMode = 'alpha' | 'ovr';
 const LIGHT_WAVE_INTERVAL_SEC = 60;
 const VOTER_KEY_STORAGE = 'dlob_level_poll_voter_key';
 
+/** Isolated 1-second timer pill so the 133-card grid NEVER re-renders every second */
+function LightWaveCountdownButton({
+  onWaveTrigger,
+  railPulseActive,
+}: {
+  onWaveTrigger: () => void;
+  railPulseActive: boolean;
+}) {
+  const [secondsLeft, setSecondsLeft] = useState(LIGHT_WAVE_INTERVAL_SEC);
+
+  useEffect(() => {
+    const initialTimer = setTimeout(() => {
+      onWaveTrigger();
+    }, 1500);
+
+    const interval = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          onWaveTrigger();
+          return LIGHT_WAVE_INTERVAL_SEC;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
+  }, [onWaveTrigger]);
+
+  const handleManual = () => {
+    setSecondsLeft(LIGHT_WAVE_INTERVAL_SEC);
+    onWaveTrigger();
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleManual}
+      title="Cahaya kilau otomatis berjalan di antara kartu setiap 1 menit — klik untuk lihat sekarang"
+      className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-[11px] font-mono font-bold text-white transition-colors cursor-pointer shadow-sm"
+    >
+      <Sparkles className={`w-3.5 h-3.5 text-yellow-200 ${railPulseActive ? 'animate-spin' : ''}`} />
+      <span>Kilau Kartu · 0:{String(secondsLeft).padStart(2, '0')}</span>
+    </button>
+  );
+}
+
 function getOrCreateVoterKey(): string {
   if (typeof window === 'undefined') return '';
   let key = window.localStorage.getItem(VOTER_KEY_STORAGE);
@@ -87,9 +136,8 @@ export default function LevelPollingPublicPage() {
   const [submittingVote, setSubmittingVote] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // 60-Second Synchronized Traveling Light Wave Clock
+  // 60-Second Synchronized Traveling Light Wave Clock (isolated from per-second re-renders)
   const [lightWaveKey, setLightWaveKey] = useState(0);
-  const [secondsToNextWave, setSecondsToNextWave] = useState(LIGHT_WAVE_INTERVAL_SEC);
   const [railPulseActive, setRailPulseActive] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -102,35 +150,12 @@ export default function LevelPollingPublicPage() {
   const triggerLightWave = useCallback(() => {
     setLightWaveKey((k) => k + 1);
     setRailPulseActive(true);
-    setSecondsToNextWave(LIGHT_WAVE_INTERVAL_SEC);
-    setTimeout(() => setRailPulseActive(false), 2600);
+    setTimeout(() => setRailPulseActive(false), 2400);
   }, []);
 
   useEffect(() => {
     setVoterKey(getOrCreateVoterKey());
   }, []);
-
-  // 60-second automatic light-wave scheduler + initial welcome sweep
-  useEffect(() => {
-    const initialTimer = setTimeout(() => {
-      triggerLightWave();
-    }, 1500);
-
-    const countdownInterval = setInterval(() => {
-      setSecondsToNextWave((prev) => {
-        if (prev <= 1) {
-          triggerLightWave();
-          return LIGHT_WAVE_INTERVAL_SEC;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => {
-      clearTimeout(initialTimer);
-      clearInterval(countdownInterval);
-    };
-  }, [triggerLightWave]);
 
   // Fetch polling data
   const fetchPollingData = useCallback(
@@ -383,7 +408,6 @@ export default function LevelPollingPublicPage() {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
-  const formattedCountdown = `0:${String(secondsToNextWave).padStart(2, '0')}`;
   const isSelectedSelf = Boolean(selectedPlayer && user?.id && user.id === selectedPlayer.id);
 
   return (
@@ -426,17 +450,10 @@ export default function LevelPollingPublicPage() {
             </span>
 
             {/* 60-Second Light Wave Indicator + Manual Trigger */}
-            <button
-              type="button"
-              onClick={triggerLightWave}
-              title="Cahaya kilau otomatis berjalan di antara kartu setiap 1 menit — klik untuk lihat sekarang"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-[11px] font-mono font-bold text-white backdrop-blur-md transition-colors cursor-pointer shadow-sm"
-            >
-              <Sparkles
-                className={`w-3.5 h-3.5 text-yellow-200 ${railPulseActive ? 'animate-spin' : ''}`}
-              />
-              <span>Kilau Kartu · {formattedCountdown}</span>
-            </button>
+            <LightWaveCountdownButton
+              onWaveTrigger={triggerLightWave}
+              railPulseActive={railPulseActive}
+            />
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.05] text-white drop-shadow-[0_4px_16px_rgba(12,48,99,0.38)]">
@@ -755,7 +772,7 @@ export default function LevelPollingPublicPage() {
                       flippable={false}
                       lightWaveKey={lightWaveKey}
                       lightWaveDelayMs={waveDelay}
-                      onCardClick={() => openPlayerModal(player)}
+                      onSelectPlayer={openPlayerModal}
                     />
                   );
                 })}

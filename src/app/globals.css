@@ -609,15 +609,23 @@ body {
 }
 
 .dlob-card-light-beam {
-  animation: dlob-card-light-sweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: dlob-card-light-sweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 .dlob-card-rim-glow {
-  animation: dlob-card-rim-pulse 1.3s ease-out forwards;
+  animation: dlob-card-rim-pulse 1.2s ease-out both;
+  will-change: opacity;
 }
 
 .dlob-rail-beam {
-  animation: dlob-rail-beam-travel 2.4s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  animation: dlob-rail-beam-travel 2.2s cubic-bezier(0.32, 0.72, 0, 1) both;
+  will-change: transform, opacity;
+}
+
+.dlob-grid-card-shell {
+  content-visibility: auto;
+  contain-intrinsic-size: 200px 290px;
 }
 
 .dlob-holo-foil {

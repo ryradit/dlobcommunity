@@ -16,6 +16,13 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 const FALLBACK_VOTES_KEY = 'dlob_level_polling_votes';
 
+// Short-lived in-memory cache for match stats so rapid votes/loads stay snappy
+let cachedMatchStats: {
+  at: number;
+  data: Record<string, { totalMatches: number; wins: number }>;
+} | null = null;
+const MATCH_STATS_TTL_MS = 60_000;
+
 const VALID_TIERS: PollTier[] = ['S', 'A', 'B', 'C', 'FUN'];
 const VALID_BADGES: PollBadgeId[] = ['smash', 'defense', 'netting', 'carry', 'hype'];
 
@@ -138,40 +145,52 @@ export async function GET(req: NextRequest) {
     const authUser = await resolveOptionalUser(req, supabaseAdmin);
     const effectiveVoterKey = authUser ? `user:${authUser.id}` : rawVoterKey;
 
-    // Fetch profiles, matches (for stats), and all votes in parallel
+    // Fetch profiles, cached match stats, and all votes in parallel
+    const useCachedStats =
+      cachedMatchStats !== null && Date.now() - cachedMatchStats.at < MATCH_STATS_TTL_MS;
+
     const [profilesRes, matchesRes, votesRes] = await Promise.all([
       supabaseAdmin
         .from('profiles')
         .select('id, full_name, avatar_url, branch_id, can_switch_branch, is_active, is_test_account')
         .eq('is_active', true)
         .order('full_name', { ascending: true }),
-      supabaseAdmin
-        .from('matches')
-        .select('team1_player1, team1_player2, team2_player1, team2_player2, winner')
-        .limit(2000),
+      useCachedStats
+        ? Promise.resolve({ data: null, error: null })
+        : supabaseAdmin
+            .from('matches')
+            .select('team1_player1, team1_player2, team2_player1, team2_player2, winner')
+            .limit(2000),
       loadAllVotes(supabaseAdmin),
     ]);
 
     if (profilesRes.error) throw profilesRes.error;
 
-    // Build real match stats by lowercased name
-    const statMap: Record<string, { totalMatches: number; wins: number }> = {};
-    const addMatchStat = (name: string | null | undefined, won: boolean) => {
-      const key = (name || '').trim().toLowerCase();
-      if (!key) return;
-      if (!statMap[key]) statMap[key] = { totalMatches: 0, wins: 0 };
-      statMap[key].totalMatches += 1;
-      if (won) statMap[key].wins += 1;
-    };
+    // Build or reuse cached match stats by lowercased name
+    let statMap: Record<string, { totalMatches: number; wins: number }>;
+    if (useCachedStats && cachedMatchStats) {
+      statMap = cachedMatchStats.data;
+    } else {
+      statMap = {};
+      const addMatchStat = (name: string | null | undefined, won: boolean) => {
+        const key = (name || '').trim().toLowerCase();
+        if (!key) return;
+        if (!statMap[key]) statMap[key] = { totalMatches: 0, wins: 0 };
+        statMap[key].totalMatches += 1;
+        if (won) statMap[key].wins += 1;
+      };
 
-    (matchesRes.data || []).forEach((m: any) => {
-      const t1Won = m.winner === 'team1';
-      const t2Won = m.winner === 'team2';
-      addMatchStat(m.team1_player1, t1Won);
-      addMatchStat(m.team1_player2, t1Won);
-      addMatchStat(m.team2_player1, t2Won);
-      addMatchStat(m.team2_player2, t2Won);
-    });
+      (matchesRes.data || []).forEach((m: any) => {
+        const t1Won = m.winner === 'team1';
+        const t2Won = m.winner === 'team2';
+        addMatchStat(m.team1_player1, t1Won);
+        addMatchStat(m.team1_player2, t1Won);
+        addMatchStat(m.team2_player1, t2Won);
+        addMatchStat(m.team2_player2, t2Won);
+      });
+
+      cachedMatchStats = { at: Date.now(), data: statMap };
+    }
 
     const allVotes = votesRes.votes;
 
