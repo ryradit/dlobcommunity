@@ -153,14 +153,16 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
           <div
             onClick={handleCompactSelect}
             role="button"
-            tabIndex={0}
+            tabIndex={isFlipped ? -1 : 0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 handleCompactSelect();
               }
             }}
-            className="absolute inset-0 backface-hidden rounded-[18px] p-[2.5px] cursor-pointer shadow-md hover:shadow-xl"
+            className={`absolute inset-0 backface-hidden rounded-[18px] p-[2.5px] cursor-pointer shadow-md hover:shadow-xl ${
+              isFlipped ? 'pointer-events-none' : 'pointer-events-auto'
+            }`}
             style={{ background: tierMeta.borderGradient }}
           >
             <div
@@ -374,7 +376,18 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
           {/* COMPACT BACK FACE (LAZY-MOUNTED ONLY AFTER FIRST FLIP FOR ZERO IDLE COST) */}
           {hasFlippedOnce && (
             <div
-              className="absolute inset-0 backface-hidden rounded-[18px] p-[2.5px] shadow-md overflow-hidden"
+              onClick={handleToggleInlineFlip}
+              role="button"
+              tabIndex={isFlipped ? 0 : -1}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setIsFlipped(false);
+                }
+              }}
+              className={`absolute inset-0 backface-hidden rounded-[18px] p-[2.5px] shadow-md overflow-hidden cursor-pointer ${
+                isFlipped ? 'pointer-events-auto' : 'pointer-events-none'
+              }`}
               style={{
                 transform: 'rotateY(180deg)',
                 background: tierMeta.borderGradient,
@@ -453,7 +466,10 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
                   </p>
                   <button
                     type="button"
-                    onClick={handleCompactSelect}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCompactSelect();
+                    }}
                     className="w-full py-1.5 rounded-lg bg-[#2474c7] hover:bg-[#1d5eb0] text-white text-[10px] font-extrabold transition-colors cursor-pointer"
                   >
                     {player.myVote ? 'Ubah Polling' : 'Beri Polling'}
@@ -545,7 +561,9 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
         {/* FRONT FACE */}
         <div
           ref={frontCaptureRef}
-          className="absolute inset-0 backface-hidden rounded-[24px] p-[3px] shadow-[0_20px_48px_-14px_rgba(36,116,199,0.45)] overflow-hidden"
+          className={`absolute inset-0 backface-hidden rounded-[24px] p-[3px] shadow-[0_20px_48px_-14px_rgba(36,116,199,0.45)] overflow-hidden ${
+            isFlipped ? 'pointer-events-none' : 'pointer-events-auto'
+          }`}
           style={{ background: tierMeta.borderGradient }}
         >
           <div
@@ -741,7 +759,9 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
 
         {/* BACK FACE */}
         <div
-          className="absolute inset-0 backface-hidden rounded-[24px] p-[3px] shadow-[0_20px_48px_-14px_rgba(36,116,199,0.38)] overflow-hidden"
+          className={`absolute inset-0 backface-hidden rounded-[24px] p-[3px] shadow-[0_20px_48px_-14px_rgba(36,116,199,0.38)] overflow-hidden ${
+            isFlipped ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
           style={{
             transform: 'rotateY(180deg)',
             background: tierMeta.borderGradient,
