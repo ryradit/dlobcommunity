@@ -8,7 +8,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Crown,
   Grid3X3,
   RotateCw,
   Search,
@@ -36,33 +35,19 @@ type BranchFilter = 'all' | 'dlob-pusat' | 'dlob-cikupa';
 type ActiveTab = 'list' | 'tierlist';
 type SortMode = 'alpha' | 'ovr';
 
-const LIGHT_WAVE_INTERVAL_SEC = 60;
+const LIGHT_WAVE_INTERVAL_MS = 60_000;
 const VOTER_KEY_STORAGE = 'dlob_level_poll_voter_key';
 
-/** Isolated 1-second timer pill so the 133-card grid NEVER re-renders every second */
-function LightWaveCountdownButton({
-  onWaveTrigger,
-  railPulseActive,
-}: {
-  onWaveTrigger: () => void;
-  railPulseActive: boolean;
-}) {
-  const [secondsLeft, setSecondsLeft] = useState(LIGHT_WAVE_INTERVAL_SEC);
-
+/** Silent background 60-second light-wave scheduler — zero UI badges & zero per-second re-renders */
+function SilentLightWaveScheduler({ onWaveTrigger }: { onWaveTrigger: () => void }) {
   useEffect(() => {
     const initialTimer = setTimeout(() => {
       onWaveTrigger();
     }, 1500);
 
     const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          onWaveTrigger();
-          return LIGHT_WAVE_INTERVAL_SEC;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      onWaveTrigger();
+    }, LIGHT_WAVE_INTERVAL_MS);
 
     return () => {
       clearTimeout(initialTimer);
@@ -70,22 +55,7 @@ function LightWaveCountdownButton({
     };
   }, [onWaveTrigger]);
 
-  const handleManual = () => {
-    setSecondsLeft(LIGHT_WAVE_INTERVAL_SEC);
-    onWaveTrigger();
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={handleManual}
-      title="Cahaya kilau otomatis berjalan di antara kartu setiap 1 menit — klik untuk lihat sekarang"
-      className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-[11px] font-mono font-bold text-white transition-colors cursor-pointer shadow-sm"
-    >
-      <Sparkles className={`w-3.5 h-3.5 text-yellow-200 ${railPulseActive ? 'animate-spin' : ''}`} />
-      <span>Kilau Kartu · 0:{String(secondsLeft).padStart(2, '0')}</span>
-    </button>
-  );
+  return null;
 }
 
 function getOrCreateVoterKey(): string {
@@ -131,7 +101,7 @@ export default function LevelPollingPublicPage() {
 
   // Selected player card modal (Polling + 3D Flip + PNG/WA)
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
-  const [selectedBadge, setSelectedBadge] = useState<PollBadgeId | null>(null);
+  const [selectedBadges, setSelectedBadges] = useState<PollBadgeId[]>([]);
   const [hoveredTier, setHoveredTier] = useState<PollTier | null>(null);
   const [submittingVote, setSubmittingVote] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -256,7 +226,13 @@ export default function LevelPollingPublicPage() {
 
   const openPlayerModal = useCallback((player: PollPlayerCardData) => {
     setSelectedPlayerId(player.id);
-    setSelectedBadge(player.myVote?.badge || null);
+    setSelectedBadges(
+      player.myVote?.badges && player.myVote.badges.length > 0
+        ? player.myVote.badges.slice(0, 2)
+        : player.myVote?.badge
+        ? [player.myVote.badge]
+        : []
+    );
     setHoveredTier(null);
   }, []);
 
@@ -266,11 +242,30 @@ export default function LevelPollingPublicPage() {
       const nextIdx = (selectedPlayerIndex + delta + filteredPlayers.length) % filteredPlayers.length;
       const nextPlayer = filteredPlayers[nextIdx];
       setSelectedPlayerId(nextPlayer.id);
-      setSelectedBadge(nextPlayer.myVote?.badge || null);
+      setSelectedBadges(
+        nextPlayer.myVote?.badges && nextPlayer.myVote.badges.length > 0
+          ? nextPlayer.myVote.badges.slice(0, 2)
+          : nextPlayer.myVote?.badge
+          ? [nextPlayer.myVote.badge]
+          : []
+      );
       setHoveredTier(null);
     },
     [filteredPlayers, selectedPlayerIndex]
   );
+
+  const toggleBadgeSelection = (badgeId: PollBadgeId) => {
+    setSelectedBadges((prev) => {
+      if (prev.includes(badgeId)) {
+        return prev.filter((id) => id !== badgeId);
+      }
+      if (prev.length >= 2) {
+        // Keep max 2: replace the oldest selected badge smoothly
+        return [prev[1], badgeId];
+      }
+      return [...prev, badgeId];
+    });
+  };
 
   // Keyboard navigation inside modal
   useEffect(() => {
@@ -284,12 +279,12 @@ export default function LevelPollingPublicPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedPlayerId, stepSelectedPlayer]);
 
-  // Cast vote inside the player card modal
+  // Cast vote inside the player card modal (supports up to 2 optional badges)
   const handleCastVote = async (tier: PollTier) => {
     if (!selectedPlayer || submittingVote) return;
     const target = selectedPlayer;
     const isSelf = Boolean(user?.id && user.id === target.id);
-    const badgeToSubmit = isSelf ? null : selectedBadge;
+    const badgesToSubmit = isSelf ? [] : selectedBadges.slice(0, 2);
 
     setSubmittingVote(true);
     try {
@@ -312,7 +307,8 @@ export default function LevelPollingPublicPage() {
           targetMemberName: target.name,
           branchId: target.branchId,
           tier,
-          badge: badgeToSubmit,
+          badge: badgesToSubmit[0] || null,
+          badges: badgesToSubmit,
           isSelfVote: isSelf,
         }),
       });
@@ -320,17 +316,30 @@ export default function LevelPollingPublicPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Gagal menyimpan suara');
 
-      const badgeMeta = getBadgeMeta(badgeToSubmit);
+      const badgeEmojis = badgesToSubmit
+        .map((id) => getBadgeMeta(id)?.emoji)
+        .filter(Boolean)
+        .join('');
+
       if (isSelf) {
         setMySelfVote({ targetMemberId: target.id, tier });
         showToast(`Tebakan dirimu (${target.name}): ${getTierMeta(tier).label} tersimpan!`);
       } else {
         showToast(
-          `${target.name} → ${getTierMeta(tier).label}${badgeMeta ? ` ${badgeMeta.emoji}` : ''}`
+          `${target.name} → ${getTierMeta(tier).label}${badgeEmojis ? ` ${badgeEmojis}` : ''}`
         );
         setPlayers((prev) =>
           prev.map((p) =>
-            p.id === target.id ? { ...p, myVote: { tier, badge: badgeToSubmit } } : p
+            p.id === target.id
+              ? {
+                  ...p,
+                  myVote: {
+                    tier,
+                    badge: badgesToSubmit[0] || null,
+                    badges: badgesToSubmit,
+                  },
+                }
+              : p
           )
         );
       }
@@ -442,27 +451,16 @@ export default function LevelPollingPublicPage() {
         <div className="pointer-events-none absolute -top-24 right-1/4 w-[420px] h-[420px] rounded-full bg-yellow-300/20 blur-3xl" />
         <div className="pointer-events-none absolute bottom-0 left-1/4 w-[380px] h-[380px] rounded-full bg-cyan-300/25 blur-3xl" />
 
+        <SilentLightWaveScheduler onWaveTrigger={triggerLightWave} />
+
         <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/95 text-[#1d5eb0] text-[11px] font-mono font-extrabold uppercase tracking-wider shadow-md">
-              <Crown className="w-3.5 h-3.5 text-amber-500" />
-              DLOB × DLBC Player Tier Cards
-            </span>
-
-            {/* 60-Second Light Wave Indicator + Manual Trigger */}
-            <LightWaveCountdownButton
-              onWaveTrigger={triggerLightWave}
-              railPulseActive={railPulseActive}
-            />
-          </div>
-
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.05] text-white drop-shadow-[0_4px_16px_rgba(12,48,99,0.38)]">
             Polling Level <span className="text-yellow-300">Warga DLOB!</span>
           </h1>
 
           <p className="text-sm sm:text-base text-sky-50/95 font-medium leading-relaxed max-w-2xl mx-auto drop-shadow-[0_2px_8px_rgba(12,48,99,0.28)]">
             Cari &amp; klik kartu pemain yang ingin kamu nilai — pilih tier{' '}
-            <span className="font-extrabold text-yellow-200">S / A / B / C / Fun</span> + 1 tap{' '}
+            <span className="font-extrabold text-yellow-200">S / A / B / C / Fun</span> + hingga 2{' '}
             <span className="font-extrabold text-emerald-200">badge julukan</span>, lalu flip kartu
             untuk cek detail &amp; share ke grup WA!
           </p>
@@ -987,9 +985,9 @@ export default function LevelPollingPublicPage() {
                   <LevelPlayerCard
                     player={selectedPlayer}
                     previewTier={hoveredTier}
-                    previewBadge={selectedBadge}
+                    previewBadges={selectedBadges.length > 0 ? selectedBadges : null}
                     flippable={true}
-                    isVoteModalPreview={Boolean(hoveredTier)}
+                    isVoteModalPreview={Boolean(hoveredTier || selectedBadges.length > 0)}
                     size="lg"
                     lightWaveKey={lightWaveKey}
                     lightWaveDelayMs={0}
@@ -1010,10 +1008,14 @@ export default function LevelPollingPublicPage() {
                         <span>
                           Kamu sudah memilih{' '}
                           <strong>{getTierMeta(selectedPlayer.myVote.tier).label}</strong>
-                          {selectedPlayer.myVote.badge
-                            ? ` + ${getBadgeMeta(selectedPlayer.myVote.badge)?.emoji} ${
-                                getBadgeMeta(selectedPlayer.myVote.badge)?.shortLabel
-                              }`
+                          {selectedPlayer.myVote.badges && selectedPlayer.myVote.badges.length > 0
+                            ? ` + ${selectedPlayer.myVote.badges
+                                .map((id) => {
+                                  const m = getBadgeMeta(id);
+                                  return m ? `${m.emoji} ${m.shortLabel}` : '';
+                                })
+                                .filter(Boolean)
+                                .join(', ')}`
                             : ''}
                         </span>
                       </div>
@@ -1029,17 +1031,17 @@ export default function LevelPollingPublicPage() {
                     </div>
                   )}
 
-                  {/* Step 1: Optional 1-Tap Julukan Badge */}
+                  {/* Step 1: Optional Max-2 Julukan Badges */}
                   {!isSelectedSelf && (
                     <div className="p-4 rounded-2xl bg-white border border-sky-100 shadow-xs space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2474c7]">
-                          1. Opsional · 1 Tap Badge Julukan
+                          1. Opsional · Pilih Maks. 2 Badge Julukan ({selectedBadges.length}/2)
                         </span>
-                        {selectedBadge && (
+                        {selectedBadges.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => setSelectedBadge(null)}
+                            onClick={() => setSelectedBadges([])}
                             className="text-[11px] font-mono font-semibold text-slate-400 hover:text-zinc-900 cursor-pointer"
                           >
                             Hapus
@@ -1049,20 +1051,21 @@ export default function LevelPollingPublicPage() {
 
                       <div className="flex flex-wrap gap-2">
                         {POLL_BADGES.map((badge) => {
-                          const active = selectedBadge === badge.id;
+                          const active = selectedBadges.includes(badge.id);
                           return (
                             <button
                               key={badge.id}
                               type="button"
-                              onClick={() => setSelectedBadge(active ? null : badge.id)}
+                              onClick={() => toggleBadgeSelection(badge.id)}
                               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
                                 active
-                                  ? `${badge.colorClass} ring-2 ring-[#2474c7]/40 scale-[1.03] shadow-sm`
+                                  ? `${badge.colorClass} ring-2 ring-[#2474c7]/45 scale-[1.03] shadow-sm`
                                   : badge.lightChipClass
                               }`}
                             >
                               <span>{badge.emoji}</span>
                               <span>{badge.shortLabel}</span>
+                              {active && <Check className="w-3 h-3" />}
                             </button>
                           );
                         })}

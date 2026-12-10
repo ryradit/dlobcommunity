@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS public.player_level_votes (
   branch_id TEXT DEFAULT 'dlob-pusat',
   tier TEXT NOT NULL CHECK (tier IN ('S', 'A', 'B', 'C', 'FUN')),
   badge TEXT CHECK (badge IN ('smash', 'defense', 'netting', 'carry', 'hype') OR badge IS NULL),
+  badges TEXT[] DEFAULT '{}',
   is_self_vote BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now(),

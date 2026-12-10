@@ -15,6 +15,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 const FALLBACK_VOTES_KEY = 'dlob_level_polling_votes';
+const EXTRA_BADGES_KEY = 'dlob_level_polling_extra_badges';
 
 // Short-lived in-memory cache for match stats so rapid votes/loads stay snappy
 let cachedMatchStats: {
@@ -36,6 +37,7 @@ interface StoredVote {
   branch_id: string;
   tier: PollTier;
   badge: PollBadgeId | null;
+  badges?: PollBadgeId[] | null;
   is_self_vote: boolean;
   created_at: string;
   updated_at: string;
@@ -57,6 +59,37 @@ function isMissingVotesTableError(err: any): boolean {
     (msg.includes('player_level_votes') &&
       (msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('could not find')))
   );
+}
+
+function isMissingBadgesColumnError(err: any): boolean {
+  if (!err) return false;
+  const msg = String(err.message || err.details || '').toLowerCase();
+  const code = String(err.code || '');
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (msg.includes('badges') && (msg.includes('column') || msg.includes('schema cache') || msg.includes('does not exist')))
+  );
+}
+
+function sanitizeBadges(input: unknown, fallbackSingle?: unknown): PollBadgeId[] {
+  const arr: PollBadgeId[] = [];
+  if (Array.isArray(input)) {
+    for (const item of input) {
+      if (typeof item === 'string' && VALID_BADGES.includes(item as PollBadgeId)) {
+        if (!arr.includes(item as PollBadgeId)) arr.push(item as PollBadgeId);
+      }
+      if (arr.length >= 2) break;
+    }
+  }
+  if (
+    arr.length === 0 &&
+    typeof fallbackSingle === 'string' &&
+    VALID_BADGES.includes(fallbackSingle as PollBadgeId)
+  ) {
+    arr.push(fallbackSingle as PollBadgeId);
+  }
+  return arr;
 }
 
 async function readFallbackVotes(supabaseAdmin: ReturnType<typeof getSupabaseAdmin>): Promise<StoredVote[]> {
@@ -92,34 +125,61 @@ async function writeFallbackVotes(
   if (error) throw error;
 }
 
+async function readExtraBadgesMap(
+  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>
+): Promise<Record<string, PollBadgeId[]>> {
+  const { data } = await supabaseAdmin
+    .from('app_settings')
+    .select('value')
+    .eq('key', EXTRA_BADGES_KEY)
+    .maybeSingle();
+
+  if (!data?.value) return {};
+  try {
+    const parsed = JSON.parse(data.value);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeExtraBadgesMap(
+  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
+  map: Record<string, PollBadgeId[]>
+) {
+  await supabaseAdmin
+    .from('app_settings')
+    .upsert(
+      {
+        key: EXTRA_BADGES_KEY,
+        value: JSON.stringify(map),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+}
+
 async function loadAllVotes(supabaseAdmin: ReturnType<typeof getSupabaseAdmin>): Promise<{
   votes: StoredVote[];
+  extraBadgesMap: Record<string, PollBadgeId[]>;
   storageMode: 'table' | 'fallback';
 }> {
-  const { data, error } = await supabaseAdmin
-    .from('player_level_votes')
-    .select('*');
+  const [tableRes, extraBadgesMap] = await Promise.all([
+    supabaseAdmin.from('player_level_votes').select('*'),
+    readExtraBadgesMap(supabaseAdmin),
+  ]);
 
-  if (error && isMissingVotesTableError(error)) {
+  if (tableRes.error && isMissingVotesTableError(tableRes.error)) {
     const fallback = await readFallbackVotes(supabaseAdmin);
-    return { votes: fallback, storageMode: 'fallback' };
+    return { votes: fallback, extraBadgesMap, storageMode: 'fallback' };
   }
-  if (error) throw error;
+  if (tableRes.error) throw tableRes.error;
 
-  // Auto-migrate fallback votes if table was newly created
-  const fallback = await readFallbackVotes(supabaseAdmin);
-  if (fallback.length > 0) {
-    const { error: migErr } = await supabaseAdmin
-      .from('player_level_votes')
-      .upsert(fallback, { onConflict: 'voter_key,target_member_id' });
-    if (!migErr) {
-      await writeFallbackVotes(supabaseAdmin, []);
-      const { data: refreshed } = await supabaseAdmin.from('player_level_votes').select('*');
-      return { votes: (refreshed || []) as StoredVote[], storageMode: 'table' };
-    }
-  }
-
-  return { votes: (data || []) as StoredVote[], storageMode: 'table' };
+  return {
+    votes: (tableRes.data || []) as StoredVote[],
+    extraBadgesMap,
+    storageMode: 'table',
+  };
 }
 
 async function resolveOptionalUser(req: NextRequest, supabaseAdmin: ReturnType<typeof getSupabaseAdmin>) {
@@ -145,7 +205,6 @@ export async function GET(req: NextRequest) {
     const authUser = await resolveOptionalUser(req, supabaseAdmin);
     const effectiveVoterKey = authUser ? `user:${authUser.id}` : rawVoterKey;
 
-    // Fetch profiles, cached match stats, and all votes in parallel
     const useCachedStats =
       cachedMatchStats !== null && Date.now() - cachedMatchStats.at < MATCH_STATS_TTL_MS;
 
@@ -166,7 +225,6 @@ export async function GET(req: NextRequest) {
 
     if (profilesRes.error) throw profilesRes.error;
 
-    // Build or reuse cached match stats by lowercased name
     let statMap: Record<string, { totalMatches: number; wins: number }>;
     if (useCachedStats && cachedMatchStats) {
       statMap = cachedMatchStats.data;
@@ -192,9 +250,19 @@ export async function GET(req: NextRequest) {
       cachedMatchStats = { at: Date.now(), data: statMap };
     }
 
-    const allVotes = votesRes.votes;
+    const { votes: allVotes, extraBadgesMap } = votesRes;
 
-    // Filter active real profiles & deduplicate by name
+    const resolveVoteBadges = (v: StoredVote): PollBadgeId[] => {
+      if (Array.isArray(v.badges) && v.badges.length > 0) {
+        return sanitizeBadges(v.badges);
+      }
+      const key = `${v.voter_key}::${v.target_member_id}`;
+      if (extraBadgesMap[key] && extraBadgesMap[key].length > 0) {
+        return sanitizeBadges(extraBadgesMap[key]);
+      }
+      return sanitizeBadges(undefined, v.badge);
+    };
+
     const seenNames = new Set<string>();
     const filteredProfiles = (profilesRes.data || []).filter((p: any) => {
       if (p.is_test_account) return false;
@@ -215,7 +283,6 @@ export async function GET(req: NextRequest) {
       return true;
     });
 
-    // Group votes by target_member_id
     const votesByTarget: Record<string, StoredVote[]> = {};
     const distinctVoters = new Set<string>();
     let totalCommunityVotes = 0;
@@ -253,9 +320,10 @@ export async function GET(req: NextRequest) {
           tierCounts[v.tier] += 1;
           scoreSum += TIER_SCORE_MAP[v.tier];
         }
-        if (v.badge && VALID_BADGES.includes(v.badge)) {
-          badgeCounts[v.badge] += 1;
-        }
+        const vBadges = resolveVoteBadges(v);
+        vBadges.forEach((b) => {
+          badgeCounts[b] += 1;
+        });
       });
 
       const totalVotes = communityVotes.length;
@@ -263,20 +331,22 @@ export async function GET(req: NextRequest) {
       const consensusTier = avgScore !== null ? scoreToTier(avgScore) : 'UNRATED';
       const ovr = avgScore !== null ? scoreToOvr(avgScore) : null;
 
-      let topBadge: PollBadgeId | null = null;
-      let topBadgeCount = 0;
-      (Object.keys(badgeCounts) as PollBadgeId[]).forEach((b) => {
-        if (badgeCounts[b] > topBadgeCount) {
-          topBadgeCount = badgeCounts[b];
-          topBadge = b;
-        }
-      });
+      const sortedBadges = (Object.keys(badgeCounts) as PollBadgeId[])
+        .map((id) => ({ id, count: badgeCounts[id] }))
+        .filter((item) => item.count > 0)
+        .sort((a, b) => b.count - a.count);
+
+      const topBadge = sortedBadges[0]?.id || null;
+      const topBadgeCount = sortedBadges[0]?.count || 0;
+      const topBadges = sortedBadges.slice(0, 2);
 
       const myVoteRow = effectiveVoterKey
         ? communityVotes.find(
             (v) => v.voter_key === effectiveVoterKey || (rawVoterKey && v.voter_key === rawVoterKey)
           )
         : undefined;
+
+      const myBadges = myVoteRow ? resolveVoteBadges(myVoteRow) : [];
 
       return {
         id: p.id,
@@ -295,21 +365,16 @@ export async function GET(req: NextRequest) {
         badgeCounts,
         topBadge,
         topBadgeCount,
+        topBadges,
         selfTier: selfVote ? selfVote.tier : null,
-        myVote: myVoteRow ? { tier: myVoteRow.tier, badge: myVoteRow.badge } : null,
+        myVote: myVoteRow
+          ? { tier: myVoteRow.tier, badge: myBadges[0] || null, badges: myBadges }
+          : null,
       };
     });
 
-    // Sort: rated players by OVR desc -> then by totalMatches desc -> then by avatar -> then alphabetically
-    players.sort((a, b) => {
-      if ((b.ovr || 0) !== (a.ovr || 0)) return (b.ovr || 0) - (a.ovr || 0);
-      if (b.totalVotes !== a.totalVotes) return b.totalVotes - a.totalVotes;
-      if (b.totalMatches !== a.totalMatches) return b.totalMatches - a.totalMatches;
-      if (Boolean(b.avatarUrl) !== Boolean(a.avatarUrl)) return b.avatarUrl ? 1 : -1;
-      return a.name.localeCompare(b.name);
-    });
+    players.sort((a, b) => a.name.localeCompare(b.name, 'id'));
 
-    // Determine current user's self-vote if logged in or matched by voterKey
     const mySelfVote = effectiveVoterKey
       ? allVotes.find(
           (v) =>
@@ -341,7 +406,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/level-polling — cast or update a vote (community vote OR self-assessment)
+// POST /api/level-polling — cast or update a vote (tier + up to 2 optional badges)
 export async function POST(req: NextRequest) {
   try {
     if (!supabaseUrl || !supabaseServiceKey) {
@@ -355,7 +420,6 @@ export async function POST(req: NextRequest) {
     const targetMemberId = String(body.targetMemberId || '').trim();
     const targetMemberName = String(body.targetMemberName || '').trim();
     const tier = body.tier as PollTier;
-    const badge = body.badge && VALID_BADGES.includes(body.badge) ? (body.badge as PollBadgeId) : null;
     const branchId = body.branchId === 'dlob-cikupa' ? 'dlob-cikupa' : 'dlob-pusat';
     const rawVoterKey = String(body.voterKey || '').trim();
     const voterName = body.voterName ? String(body.voterName).trim().slice(0, 60) : null;
@@ -371,11 +435,12 @@ export async function POST(req: NextRequest) {
       ? `user:${authUser.id}`
       : rawVoterKey || `anon:${crypto.randomUUID()}`;
 
-    // Automatically detect self-vote if authenticated user votes for their own profile
     const isSelfVote = Boolean(body.isSelfVote) || (authUser !== null && authUser.id === targetMemberId);
+    const badges = isSelfVote ? [] : sanitizeBadges(body.badges, body.badge);
+    const primaryBadge = badges[0] || null;
     const nowIso = new Date().toISOString();
 
-    const voteRecord: StoredVote = {
+    const baseRecord: StoredVote = {
       id: crypto.randomUUID(),
       voter_key: voterKey,
       voter_user_id: authUser?.id || null,
@@ -384,15 +449,36 @@ export async function POST(req: NextRequest) {
       target_member_name: targetMemberName,
       branch_id: branchId,
       tier,
-      badge: isSelfVote ? null : badge,
+      badge: primaryBadge,
+      badges,
       is_self_vote: isSelfVote,
       created_at: nowIso,
       updated_at: nowIso,
     };
 
+    // Try upserting with badges column first
     const { error } = await supabaseAdmin
       .from('player_level_votes')
-      .upsert(voteRecord, { onConflict: 'voter_key,target_member_id' });
+      .upsert(baseRecord, { onConflict: 'voter_key,target_member_id' });
+
+    if (error && isMissingBadgesColumnError(error)) {
+      // Table exists without `badges` column yet — save primary badge in table & full array in extra badges map
+      const { badges: _omit, ...withoutBadgesCol } = baseRecord;
+      const { error: retryErr } = await supabaseAdmin
+        .from('player_level_votes')
+        .upsert(withoutBadgesCol, { onConflict: 'voter_key,target_member_id' });
+      if (retryErr) throw retryErr;
+
+      const extraMap = await readExtraBadgesMap(supabaseAdmin);
+      const mapKey = `${voterKey}::${targetMemberId}`;
+      if (badges.length > 0) {
+        extraMap[mapKey] = badges;
+      } else {
+        delete extraMap[mapKey];
+      }
+      await writeExtraBadgesMap(supabaseAdmin, extraMap);
+      return NextResponse.json({ success: true, vote: baseRecord, storageMode: 'table' });
+    }
 
     if (error && isMissingVotesTableError(error)) {
       const existing = await readFallbackVotes(supabaseAdmin);
@@ -406,19 +492,20 @@ export async function POST(req: NextRequest) {
         existing[idx] = {
           ...existing[idx],
           tier,
-          badge: isSelfVote ? null : badge,
+          badge: primaryBadge,
+          badges,
           voter_name: voterName || existing[idx].voter_name,
           updated_at: nowIso,
         };
       } else {
-        existing.push(voteRecord);
+        existing.push(baseRecord);
       }
       await writeFallbackVotes(supabaseAdmin, existing);
-      return NextResponse.json({ success: true, vote: voteRecord, storageMode: 'fallback' });
+      return NextResponse.json({ success: true, vote: baseRecord, storageMode: 'fallback' });
     }
 
     if (error) throw error;
-    return NextResponse.json({ success: true, vote: voteRecord, storageMode: 'table' });
+    return NextResponse.json({ success: true, vote: baseRecord, storageMode: 'table' });
   } catch (err: any) {
     console.error('[API Level Polling POST] Error:', err);
     return NextResponse.json(

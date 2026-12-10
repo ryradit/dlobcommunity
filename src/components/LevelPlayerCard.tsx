@@ -19,7 +19,7 @@ import {
 interface LevelPlayerCardProps {
   player: PollPlayerCardData;
   previewTier?: DisplayTier | null;
-  previewBadge?: PollBadgeId | null;
+  previewBadges?: PollBadgeId[] | null;
   flippable?: boolean;
   lightWaveKey?: number;
   lightWaveDelayMs?: number;
@@ -40,7 +40,7 @@ function getInitials(name: string): string {
 const LevelPlayerCard = React.memo(function LevelPlayerCard({
   player,
   previewTier = null,
-  previewBadge = null,
+  previewBadges = null,
   flippable = true,
   lightWaveKey = 0,
   lightWaveDelayMs = 0,
@@ -51,6 +51,7 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
   className = '',
 }: LevelPlayerCardProps) {
   const [isFlipped, setIsFlipped] = useState(false);
+  const [hasFlippedOnce, setHasFlippedOnce] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [imgError, setImgError] = useState(false);
   const frontCaptureRef = useRef<HTMLDivElement>(null);
@@ -70,8 +71,24 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
       ? scoreToOvr(TIER_SCORE_MAP[previewTier])
       : player.ovr;
 
-  const activeBadgeId = previewBadge !== null ? previewBadge : player.topBadge;
-  const activeBadge = getBadgeMeta(activeBadgeId);
+  // Resolve up to 2 badges to display (live preview overrides community top badges)
+  const displayedBadges = (
+    previewBadges !== null
+      ? previewBadges.slice(0, 2).map((id) => ({ id, count: 0 }))
+      : (player.topBadges && player.topBadges.length > 0
+          ? player.topBadges.slice(0, 2)
+          : player.topBadge
+          ? [{ id: player.topBadge, count: player.topBadgeCount }]
+          : [])
+  )
+    .map((item) => {
+      const meta = getBadgeMeta(item.id);
+      return meta ? { meta, count: item.count } : null;
+    })
+    .filter(Boolean) as Array<{ meta: NonNullable<ReturnType<typeof getBadgeMeta>>; count: number }>;
+
+  const primaryBadge = displayedBadges[0] || null;
+  const secondaryBadge = displayedBadges[1] || null;
 
   const branchLabel = player.canSwitchBranch
     ? 'DUAL'
@@ -92,210 +109,359 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
     : 'bg-white text-[#1d5eb0] border-white/80';
 
   const showPhoto = Boolean(player.avatarUrl) && !imgError;
+  const verdict = getSelfVsCommunityVerdict(player.selfTier, player.consensusTier);
+
+  const topBadgesSorted = POLL_BADGES.map((b) => ({
+    ...b,
+    count: player.badgeCounts[b.id] || 0,
+  }))
+    .filter((b) => b.count > 0)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 3);
 
   // =========================================================================
-  // ULTRA-LIGHTWEIGHT 60FPS GRID CARD (NO BLUR LAYERS, NO MOTION, NO 3D)
+  // ULTRA-LIGHTWEIGHT 60FPS GRID CARD WITH INLINE SMALL FLIP BUTTON
   // =========================================================================
   if (isCompact) {
     const handleCompactSelect = () => {
       if (onSelectPlayer) onSelectPlayer(player);
       else onCardClick?.();
     };
+
+    const handleToggleInlineFlip = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (!hasFlippedOnce) setHasFlippedOnce(true);
+      setIsFlipped((prev) => !prev);
+    };
+
     return (
       <div
-        onClick={handleCompactSelect}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleCompactSelect();
-          }
-        }}
-        className={`dlob-grid-card-shell group relative select-none w-full h-[276px] sm:h-[292px] rounded-[18px] p-[2.5px] cursor-pointer transition-transform duration-200 hover:-translate-y-1 shadow-md hover:shadow-xl ${className}`}
-        style={{ background: tierMeta.borderGradient }}
+        className={`dlob-grid-card-shell group relative select-none w-full h-[278px] sm:h-[294px] ${className}`}
+        style={hasFlippedOnce ? { perspective: '950px' } : undefined}
       >
         <div
-          className="relative w-full h-full rounded-[15.5px] overflow-hidden flex flex-col justify-between"
-          style={{ background: tierMeta.surfaceGradient }}
+          className={`relative w-full h-full transition-transform duration-500 ease-out ${
+            hasFlippedOnce ? 'preserve-3d' : ''
+          } ${!isFlipped ? 'group-hover:-translate-y-1' : ''}`}
+          style={
+            hasFlippedOnce
+              ? { transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }
+              : undefined
+          }
         >
-          {/* Subtle Static Metallic Sheen (zero continuous repaint!) */}
+          {/* COMPACT FRONT FACE */}
           <div
-            className="pointer-events-none absolute inset-0 opacity-60"
-            style={{ backgroundImage: tierMeta.foilGradient }}
-          />
-
-          {/* Lightweight Court Lines */}
-          <div className="pointer-events-none absolute inset-0 opacity-[0.13]">
-            <div className="absolute top-3 left-3 right-3 bottom-16 border border-white rounded-lg" />
-            <div className="absolute top-1/2 left-3 right-3 h-px bg-white" />
-          </div>
-
-          {/* 60-Second GPU-Only Traveling Light Beam (restarts cleanly via key, zero JS timers!) */}
-          {lightWaveKey > 0 && (
+            onClick={handleCompactSelect}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleCompactSelect();
+              }
+            }}
+            className="absolute inset-0 backface-hidden rounded-[18px] p-[2.5px] cursor-pointer shadow-md hover:shadow-xl"
+            style={{ background: tierMeta.borderGradient }}
+          >
             <div
-              key={lightWaveKey}
-              className="pointer-events-none absolute inset-0 overflow-hidden z-20"
+              className="relative w-full h-full rounded-[15.5px] overflow-hidden flex flex-col justify-between"
+              style={{ background: tierMeta.surfaceGradient }}
             >
+              {/* Static Metallic Sheen */}
               <div
-                className="dlob-card-light-beam absolute -top-8 -bottom-8 w-20"
-                style={{
-                  animationDelay: `${lightWaveDelayMs}ms`,
-                  background:
-                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 25%, rgba(255,255,255,0.92) 50%, rgba(254,240,138,0.65) 70%, transparent 100%)',
-                }}
+                className="pointer-events-none absolute inset-0 opacity-60"
+                style={{ backgroundImage: tierMeta.foilGradient }}
               />
-            </div>
-          )}
 
-          {/* Top Section: FIFA Left Stat Column + Right Portrait */}
-          <div className="relative flex-1 flex px-2.5 pt-2.5 pb-0.5">
-            <div className="relative z-10 flex flex-col items-center w-[46px] shrink-0 pt-0.5">
-              <span className="font-mono text-[26px] sm:text-[28px] font-black leading-[0.88] tracking-tighter text-white">
-                {displayedOvr ?? '--'}
-              </span>
-
-              <span className="mt-0.5 font-mono text-[9px] font-black uppercase tracking-[0.12em] text-white/95">
-                {activeTier === 'UNRATED'
-                  ? 'STAR'
-                  : activeTier === 'FUN'
-                  ? 'FUN'
-                  : `T-${activeTier}`}
-              </span>
-
-              <div className="w-5 h-[1.5px] my-1.5 bg-white/65 rounded-full" />
-
-              <span
-                className={`px-1.5 py-[1px] rounded-full text-[7.5px] font-mono font-black tracking-wider border text-center leading-tight ${branchBadgeClass}`}
-              >
-                {branchLabel}
-              </span>
-
-              <div className="mt-1.5 flex flex-col items-center gap-1">
-                {activeTier === 'S' && (
-                  <div className="w-5 h-5 rounded-full bg-white/95 flex items-center justify-center">
-                    <Crown className="w-3 h-3 text-amber-600" />
-                  </div>
-                )}
-                {activeBadge && (
-                  <div
-                    className="w-6 h-6 rounded-full bg-white/95 flex items-center justify-center text-xs"
-                    title={activeBadge.label}
-                  >
-                    <span>{activeBadge.emoji}</span>
-                  </div>
-                )}
+              {/* Lightweight Court Lines */}
+              <div className="pointer-events-none absolute inset-0 opacity-[0.13]">
+                <div className="absolute top-3 left-3 right-3 bottom-16 border border-white rounded-lg" />
+                <div className="absolute top-1/2 left-3 right-3 h-px bg-white" />
               </div>
-            </div>
 
-            {/* Portrait / Icon Medallion */}
-            <div className="relative flex-1 flex items-end justify-center -ml-2 -mr-1">
-              {showPhoto ? (
-                <div className="relative w-full h-[126px] sm:h-[136px] flex items-end justify-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={player.avatarUrl!}
-                    alt={player.name}
-                    loading="lazy"
-                    decoding="async"
-                    onError={() => setImgError(true)}
-                    className="w-[104px] sm:w-[114px] h-[120px] sm:h-[130px] object-cover object-top rounded-t-2xl"
+              {/* 60-Second GPU-Only Traveling Light Beam */}
+              {lightWaveKey > 0 && (
+                <div
+                  key={lightWaveKey}
+                  className="pointer-events-none absolute inset-0 overflow-hidden z-20"
+                >
+                  <div
+                    className="dlob-card-light-beam absolute -top-8 -bottom-8 w-20"
                     style={{
-                      maskImage:
-                        'linear-gradient(to bottom, rgba(0,0,0,1) 70%, rgba(0,0,0,0) 100%)',
-                      WebkitMaskImage:
-                        'linear-gradient(to bottom, rgba(0,0,0,1) 70%, rgba(0,0,0,0) 100%)',
+                      animationDelay: `${lightWaveDelayMs}ms`,
+                      background:
+                        'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 25%, rgba(255,255,255,0.92) 50%, rgba(254,240,138,0.65) 70%, transparent 100%)',
                     }}
                   />
                 </div>
-              ) : (
-                <div className="relative w-full h-[118px] sm:h-[128px] flex items-center justify-center pb-1">
-                  <div className="w-20 h-20 rounded-full p-[2px] bg-white/90 shadow-md">
-                    <div
-                      className="w-full h-full rounded-full flex items-center justify-center"
-                      style={{ background: tierMeta.surfaceGradient }}
-                    >
-                      <span className="font-black text-2xl tracking-tight text-white">
-                        {getInitials(player.name)}
-                      </span>
-                    </div>
+              )}
+
+              {/* Top Section: FIFA Left Stat Column + Right Portrait */}
+              <div className="relative flex-1 flex px-2.5 pt-2.5 pb-0.5">
+                <div className="relative z-10 flex flex-col items-center w-[46px] shrink-0 pt-0.5">
+                  <span className="font-mono text-[26px] sm:text-[28px] font-black leading-[0.88] tracking-tighter text-white">
+                    {displayedOvr ?? '--'}
+                  </span>
+
+                  <span className="mt-0.5 font-mono text-[9px] font-black uppercase tracking-[0.12em] text-white/95">
+                    {activeTier === 'UNRATED'
+                      ? 'STAR'
+                      : activeTier === 'FUN'
+                      ? 'FUN'
+                      : `T-${activeTier}`}
+                  </span>
+
+                  <div className="w-5 h-[1.5px] my-1.5 bg-white/65 rounded-full" />
+
+                  <span
+                    className={`px-1.5 py-[1px] rounded-full text-[7.5px] font-mono font-black tracking-wider border text-center leading-tight ${branchBadgeClass}`}
+                  >
+                    {branchLabel}
+                  </span>
+
+                  {/* Left Column Icons: Crown + Up to 2 Badges */}
+                  <div className="mt-1.5 flex flex-col items-center gap-1">
+                    {activeTier === 'S' && (
+                      <div className="w-5 h-5 rounded-full bg-white/95 flex items-center justify-center">
+                        <Crown className="w-3 h-3 text-amber-600" />
+                      </div>
+                    )}
+                    {displayedBadges.length > 0 && (
+                      <div className="flex items-center -space-x-1">
+                        {displayedBadges.map((b) => (
+                          <div
+                            key={b.meta.id}
+                            className="w-5 h-5 rounded-full bg-white/95 border border-white flex items-center justify-center text-[10px] shadow-2xs"
+                            title={b.meta.label}
+                          >
+                            <span>{b.meta.emoji}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* Top-Right Voted Pill */}
-            {player.myVote ? (
-              <div className="absolute top-2 right-2 z-10 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[8px] font-mono font-black">
-                <Check className="w-2.5 h-2.5" />
-                <span>{player.myVote.tier}</span>
+                {/* Portrait / Icon Medallion */}
+                <div className="relative flex-1 flex items-end justify-center -ml-2 -mr-1">
+                  {showPhoto ? (
+                    <div className="relative w-full h-[126px] sm:h-[136px] flex items-end justify-center">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={player.avatarUrl!}
+                        alt={player.name}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() => setImgError(true)}
+                        className="w-[104px] sm:w-[114px] h-[120px] sm:h-[130px] object-cover object-top rounded-t-2xl"
+                        style={{
+                          maskImage:
+                            'linear-gradient(to bottom, rgba(0,0,0,1) 70%, rgba(0,0,0,0) 100%)',
+                          WebkitMaskImage:
+                            'linear-gradient(to bottom, rgba(0,0,0,1) 70%, rgba(0,0,0,0) 100%)',
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="relative w-full h-[118px] sm:h-[128px] flex items-center justify-center pb-1">
+                      <div className="w-20 h-20 rounded-full p-[2px] bg-white/90 shadow-md">
+                        <div
+                          className="w-full h-full rounded-full flex items-center justify-center"
+                          style={{ background: tierMeta.surfaceGradient }}
+                        >
+                          <span className="font-black text-2xl tracking-tight text-white">
+                            {getInitials(player.name)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Top-Right Controls: Voted Check + Small Inline Flip Button */}
+                <div className="absolute top-2 right-2 z-20 flex items-center gap-1">
+                  {player.myVote && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[8px] font-mono font-black shadow-xs">
+                      <Check className="w-2.5 h-2.5" />
+                      <span>{player.myVote.tier}</span>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleToggleInlineFlip}
+                    title="Balik kartu untuk lihat statistik suara"
+                    aria-label={`Balik kartu ${player.name}`}
+                    className="w-6 h-6 rounded-full bg-white/90 hover:bg-white text-[#2474c7] border border-white/80 flex items-center justify-center shadow-sm transition-transform active:scale-90 cursor-pointer"
+                  >
+                    <RotateCw className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
-            ) : (
-              <div className="absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded-full bg-white/90 text-[#2474c7] text-[8px] font-mono font-extrabold opacity-0 group-hover:opacity-100 transition-opacity">
-                VOTE
+
+              {/* Crisp Solid White Lower Nameplate */}
+              <div className="relative z-10 mx-1.5 mb-1.5 px-2 py-2 rounded-[12px] bg-white border border-white">
+                <div className="text-center">
+                  <h3 className="text-xs sm:text-[13px] font-black uppercase tracking-wide text-zinc-950 truncate">
+                    {player.name}
+                  </h3>
+                  <p
+                    className="text-[8.5px] font-mono font-extrabold uppercase tracking-[0.1em] mt-0.5 truncate"
+                    style={{ color: tierMeta.accentHex }}
+                  >
+                    {tierMeta.title}
+                  </p>
+                </div>
+
+                {/* Show Top 1-2 Badges Cleanly */}
+                <div className="mt-1.5 flex items-center justify-center gap-1 min-h-[18px] overflow-hidden">
+                  {primaryBadge ? (
+                    <>
+                      <span
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[8.5px] font-bold border truncate ${primaryBadge.meta.colorClass}`}
+                      >
+                        <span>{primaryBadge.meta.emoji}</span>
+                        <span className="truncate">{primaryBadge.meta.shortLabel}</span>
+                      </span>
+                      {secondaryBadge && (
+                        <span
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[8.5px] font-bold border shrink-0 ${secondaryBadge.meta.colorClass}`}
+                          title={secondaryBadge.meta.label}
+                        >
+                          <span>{secondaryBadge.meta.emoji}</span>
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-[1px] rounded-full text-[8.5px] font-mono font-semibold text-[#2474c7] bg-sky-50 border border-sky-200/80">
+                      Tap untuk Vote
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-1.5 pt-1.5 border-t border-slate-200 grid grid-cols-3 divide-x divide-slate-200 text-center">
+                  <div>
+                    <p className="font-mono text-[11px] font-black text-zinc-950 leading-none">
+                      {player.totalMatches}
+                    </p>
+                    <p className="text-[7px] font-mono font-semibold uppercase tracking-wider text-slate-500 mt-0.5">
+                      MTC
+                    </p>
+                  </div>
+                  <div>
+                    <p
+                      className="font-mono text-[11px] font-black leading-none"
+                      style={{ color: tierMeta.accentHex }}
+                    >
+                      {player.totalMatches > 0 ? `${player.winRate}%` : '—'}
+                    </p>
+                    <p className="text-[7px] font-mono font-semibold uppercase tracking-wider text-slate-500 mt-0.5">
+                      WIN
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-mono text-[11px] font-black text-zinc-950 leading-none">
+                      {player.totalVotes}
+                    </p>
+                    <p className="text-[7px] font-mono font-semibold uppercase tracking-wider text-slate-500 mt-0.5">
+                      VOTE
+                    </p>
+                  </div>
+                </div>
               </div>
-            )}
+            </div>
           </div>
 
-          {/* Crisp Solid White Lower Nameplate (no backdrop-blur!) */}
-          <div className="relative z-10 mx-1.5 mb-1.5 px-2 py-2 rounded-[12px] bg-white border border-white">
-            <div className="text-center">
-              <h3 className="text-xs sm:text-[13px] font-black uppercase tracking-wide text-zinc-950 truncate">
-                {player.name}
-              </h3>
-              <p
-                className="text-[8.5px] font-mono font-extrabold uppercase tracking-[0.1em] mt-0.5 truncate"
-                style={{ color: tierMeta.accentHex }}
-              >
-                {tierMeta.title}
-              </p>
-            </div>
+          {/* COMPACT BACK FACE (LAZY-MOUNTED ONLY AFTER FIRST FLIP FOR ZERO IDLE COST) */}
+          {hasFlippedOnce && (
+            <div
+              className="absolute inset-0 backface-hidden rounded-[18px] p-[2.5px] shadow-md overflow-hidden"
+              style={{
+                transform: 'rotateY(180deg)',
+                background: tierMeta.borderGradient,
+              }}
+            >
+              <div className="w-full h-full rounded-[15.5px] bg-white p-2.5 flex flex-col justify-between text-zinc-900">
+                {/* Compact Back Header */}
+                <div className="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-100">
+                  <div className="min-w-0">
+                    <h4 className="text-[11px] font-black text-zinc-950 truncate">{player.name}</h4>
+                    <p className="text-[8.5px] font-mono font-bold text-[#2474c7]">
+                      {displayedOvr ? `${displayedOvr} OVR` : 'STAR'} · {player.totalVotes} suara
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleInlineFlip}
+                    title="Kembali ke depan"
+                    aria-label="Kembali ke depan"
+                    className="w-6 h-6 rounded-full bg-sky-50 hover:bg-sky-100 text-[#2474c7] flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <RotateCw className="w-3 h-3" />
+                  </button>
+                </div>
 
-            <div className="mt-1.5 flex items-center justify-center min-h-[18px]">
-              {activeBadge ? (
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-[1px] rounded-full text-[9px] font-bold border truncate max-w-full ${activeBadge.colorClass}`}
-                >
-                  <span>{activeBadge.emoji}</span>
-                  <span className="truncate">{activeBadge.shortLabel}</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-[1px] rounded-full text-[8.5px] font-mono font-semibold text-[#2474c7] bg-sky-50 border border-sky-200/80">
-                  Tap untuk Vote
-                </span>
-              )}
-            </div>
+                {/* Compact 5-Tier Bars */}
+                <div className="space-y-1 my-1">
+                  {POLL_TIERS.map((t) => {
+                    const count = player.tierCounts[t.id] || 0;
+                    const pct =
+                      player.totalVotes > 0 ? Math.round((count / player.totalVotes) * 100) : 0;
+                    return (
+                      <div key={t.id} className="flex items-center gap-1.5 text-[9px]">
+                        <span
+                          className="w-6 font-mono font-black text-left"
+                          style={{ color: t.accentHex }}
+                        >
+                          {t.shortLabel}
+                        </span>
+                        <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{ width: `${pct}%`, backgroundColor: t.accentHex }}
+                          />
+                        </div>
+                        <span className="w-6 text-right font-mono text-[8.5px] text-slate-600">
+                          {pct}%
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
 
-            <div className="mt-1.5 pt-1.5 border-t border-slate-200 grid grid-cols-3 divide-x divide-slate-200 text-center">
-              <div>
-                <p className="font-mono text-[11px] font-black text-zinc-950 leading-none">
-                  {player.totalMatches}
-                </p>
-                <p className="text-[7px] font-mono font-semibold uppercase tracking-wider text-slate-500 mt-0.5">
-                  MTC
-                </p>
-              </div>
-              <div>
-                <p
-                  className="font-mono text-[11px] font-black leading-none"
-                  style={{ color: tierMeta.accentHex }}
-                >
-                  {player.totalMatches > 0 ? `${player.winRate}%` : '—'}
-                </p>
-                <p className="text-[7px] font-mono font-semibold uppercase tracking-wider text-slate-500 mt-0.5">
-                  WIN
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-[11px] font-black text-zinc-950 leading-none">
-                  {player.totalVotes}
-                </p>
-                <p className="text-[7px] font-mono font-semibold uppercase tracking-wider text-slate-500 mt-0.5">
-                  VOTE
-                </p>
+                {/* Compact Top Badges */}
+                <div className="py-1 border-t border-slate-100 flex flex-wrap gap-1 min-h-[22px]">
+                  {topBadgesSorted.slice(0, 2).length > 0 ? (
+                    topBadgesSorted.slice(0, 2).map((b) => (
+                      <span
+                        key={b.id}
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[8px] font-bold border ${b.colorClass}`}
+                      >
+                        <span>{b.emoji}</span>
+                        <span>{b.shortLabel}</span>
+                        <span className="font-mono opacity-80">{b.count}</span>
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-[8.5px] text-slate-400 italic">Belum ada julukan</span>
+                  )}
+                </div>
+
+                {/* Compact Verdict + Vote CTA */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                  <p className="text-[8.5px] font-bold text-slate-600 truncate" title={verdict.subtitle}>
+                    {verdict.title}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCompactSelect}
+                    className="w-full py-1.5 rounded-lg bg-[#2474c7] hover:bg-[#1d5eb0] text-white text-[10px] font-extrabold transition-colors cursor-pointer"
+                  >
+                    {player.myVote ? 'Ubah Polling' : 'Beri Polling'}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     );
@@ -308,16 +474,6 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
     size === 'lg'
       ? 'w-[288px] sm:w-[318px] h-[424px] sm:h-[460px]'
       : 'w-full max-w-[276px] h-[404px]';
-
-  const verdict = getSelfVsCommunityVerdict(player.selfTier, player.consensusTier);
-
-  const topBadgesSorted = POLL_BADGES.map((b) => ({
-    ...b,
-    count: player.badgeCounts[b.id] || 0,
-  }))
-    .filter((b) => b.count > 0)
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 3);
 
   const handleDownloadPng = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -355,9 +511,10 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
     const tierText =
       activeTier === 'UNRATED' ? 'Belum Dinilai' : `${tierMeta.label} (${tierMeta.title})`;
     const ovrText = displayedOvr ? `${displayedOvr} OVR` : 'Rising Star';
-    const badgeText = activeBadge
-      ? ` · Julukan: ${activeBadge.emoji} ${activeBadge.label}`
-      : '';
+    const badgeText =
+      displayedBadges.length > 0
+        ? ` · Julukan: ${displayedBadges.map((b) => `${b.meta.emoji} ${b.meta.label}`).join(', ')}`
+        : '';
     const url =
       typeof window !== 'undefined'
         ? `${window.location.origin}/level-polling`
@@ -446,12 +603,17 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
                       <Crown className="w-4 h-4 text-amber-600" />
                     </div>
                   )}
-                  {activeBadge && (
-                    <div
-                      className="w-9 h-9 rounded-full bg-white/90 border border-white flex items-center justify-center text-base shadow-md"
-                      title={activeBadge.label}
-                    >
-                      <span>{activeBadge.emoji}</span>
+                  {displayedBadges.length > 0 && (
+                    <div className="flex items-center -space-x-1.5">
+                      {displayedBadges.map((b) => (
+                        <div
+                          key={b.meta.id}
+                          className="w-8 h-8 rounded-full bg-white/95 border border-white flex items-center justify-center text-sm shadow-md"
+                          title={b.meta.label}
+                        >
+                          <span>{b.meta.emoji}</span>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -521,23 +683,25 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
                 </p>
               </div>
 
-              <div className="mt-2 flex items-center justify-center min-h-[24px]">
-                {activeBadge ? (
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold border ${activeBadge.colorClass}`}
-                  >
-                    <span>{activeBadge.emoji}</span>
-                    <span>{activeBadge.label}</span>
-                    {!previewBadge && player.topBadgeCount > 0 && (
-                      <span className="font-mono text-[10px] opacity-80">
-                        ×{player.topBadgeCount}
-                      </span>
-                    )}
-                  </span>
+              {/* Up to 2 Embossed Julukan Badges */}
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 min-h-[24px]">
+                {displayedBadges.length > 0 ? (
+                  displayedBadges.map((b) => (
+                    <span
+                      key={b.meta.id}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${b.meta.colorClass}`}
+                    >
+                      <span>{b.meta.emoji}</span>
+                      <span>{b.meta.shortLabel}</span>
+                      {previewBadges === null && b.count > 0 && (
+                        <span className="font-mono text-[9.5px] opacity-80">×{b.count}</span>
+                      )}
+                    </span>
+                  ))
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono text-slate-500 bg-slate-100 border border-slate-200/80">
                     <Sparkles className="w-2.5 h-2.5 text-[#2474c7]" />
-                    {isVoteModalPreview ? 'Tap 1 julukan (opsional)' : 'Belum ada julukan'}
+                    {isVoteModalPreview ? 'Pilih 1–2 julukan (opsional)' : 'Belum ada julukan'}
                   </span>
                 )}
               </div>

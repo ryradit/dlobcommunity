@@ -84,7 +84,7 @@ INFORMASI PENTING YANG HARUS ANDA KETAHUI:
 12. POLLING LEVEL PEMAIN & KARTU KOLEKSI FIFA (/level-polling):
     - Halaman publik seru-seruan untuk menentukan level seluruh member DLOB Pusat maupun DLBC Cikupa: https://www.dlobcommunity.com/level-polling
     - Bisa diakses bebas tanpa harus masuk dashboard admin/member.
-    - Sistem Card Deck: pengguna menilai pemain ke dalam Tier S (Boss Lapangan), Tier A (Gacor/Carry), Tier B (Solid Club), Tier C (Kuda Hitam), atau Fun (Tim Hore & Cardio), dengan opsi 1-tap badge julukan (Smash Petir, Tembok Defense, Raja Netting, Tukang Gendong, Hype Man).
+    - Daftar Kartu Alfabetis A-Z: pengguna bisa cari dan klik kartu pemain untuk menilai ke dalam Tier S (Boss Lapangan), Tier A (Gacor/Carry), Tier B (Solid Club), Tier C (Kuda Hitam), atau Fun (Tim Hore & Cardio), serta memilih maksimal 2 badge julukan (Smash Petir, Tembok Defense, Raja Netting, Tukang Gendong, Hype Man). Setiap kartu di daftar juga bisa langsung di-flip via tombol kecil tanpa harus membuka modal.
     - Setiap pemain mendapat Kartu Koleksi gaya FIFA lengkap dengan foto profil (jika ada), OVR rating, warna foil sesuai tier, animasi kilau cahaya, fitur Flip 3D (menampilkan distribusi suara & perbandingan Tebakan Diri Sendiri vs Kata Warga), tombol simpan PNG, dan share ke grup WhatsApp.
 
 12. TIPS BERMAIN BADMINTON:

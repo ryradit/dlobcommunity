@@ -302,8 +302,9 @@ export interface PollPlayerCardData {
   badgeCounts: Record<PollBadgeId, number>;
   topBadge: PollBadgeId | null;
   topBadgeCount: number;
+  topBadges: Array<{ id: PollBadgeId; count: number }>;
   selfTier: PollTier | null;
-  myVote: { tier: PollTier; badge: PollBadgeId | null } | null;
+  myVote: { tier: PollTier; badge: PollBadgeId | null; badges: PollBadgeId[] } | null;
 }
 
 export function upgradeAvatarUrl(url: string | null | undefined): string | null {

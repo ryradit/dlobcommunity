@@ -109,10 +109,10 @@ Komponen biaya pertandingan disesuaikan per cabang:
 ────────────────────────────────────────
 - Halaman publik seru-seruan untuk menentukan level seluruh member DLOB Pusat & DLBC Cikupa: https://www.dlobcommunity.com/level-polling
 - Dapat diakses langsung tanpa harus masuk dashboard admin/member dan mudah dibagikan ke grup WhatsApp.
-- Mode Vote Kartu (Card Deck):
-  • Nilai teman mabar ke dalam 5 tier: Tier S (Boss Lapangan - Gold/Holographic), Tier A (Gacor/Carry - Emerald/Platinum), Tier B (Solid Club - Sapphire Blue), Tier C (Kuda Hitam - Bronze), atau Fun (Tim Hore & Cardio - Warm Coral).
-  • Opsi 1-tap tambahan Badge Julukan: ⚡ Smash Petir, 🧱 Tembok Defense, 🎯 Raja Netting, 🔥 Tukang Gendong, 😂 Hype Man.
-  • Tersedia tombol Lewati (belum pernah main bareng) dan fitur "Tebak Level Diri Sendiri".
+- Daftar Kartu Pemain (6 Kolom Alfabetis A–Z & Pencarian):
+  • Nilai teman mabar dengan klik kartunya ke dalam 5 tier: Tier S (Boss Lapangan - Emas Sunburst), Tier A (Gacor/Carry - Emerald Mint), Tier B (Solid Club - Biru Langit DLOB), Tier C (Kuda Hitam - Oranye/Bronze), atau Fun (Tim Hore & Cardio - Coral Pink).
+  • Opsi pilih maksimal 2 Badge Julukan per vote: ⚡ Smash Petir, 🧱 Tembok Defense, 🎯 Raja Netting, 🔥 Tukang Gendong, 😂 Hype Man.
+  • Tersedia tombol flip kecil langsung di tiap kartu daftar (tanpa perlu buka modal), pencarian nama, filter huruf A–Z, dan fitur "Tebak Level Diri Sendiri".
 - Galeri Kartu & Tier List:
   • Kartu gaya FIFA lengkap dengan foto profil (jika ada), OVR rating, tier foil, efek kilau cahaya yang berjalan di antara kartu setiap 1 menit sekali, Flip 3D (grafik sebaran suara & perbandingan Tebakan Diri Sendiri vs Kata Warga), tombol Simpan PNG, dan Share WA.
   • DLOB Awards menampilkan pemilik terbanyak dari masing-masing badge julukan.
