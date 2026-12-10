@@ -15,6 +15,7 @@ import {
   scoreToOvr,
   TIER_SCORE_MAP,
 } from '@/lib/levelPollingConfig';
+import { exportLevelCardPng } from '@/lib/exportLevelCardPng';
 
 interface LevelPlayerCardProps {
   player: PollPlayerCardData;
@@ -493,27 +494,15 @@ const LevelPlayerCard = React.memo(function LevelPlayerCard({
 
   const handleDownloadPng = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!frontCaptureRef.current || downloading) return;
+    if (downloading) return;
     setDownloading(true);
-    const wasFlipped = isFlipped;
     try {
-      if (wasFlipped) {
-        setIsFlipped(false);
-        await new Promise((r) => setTimeout(r, 420));
-      }
-      const html2canvas = (await import('html2canvas')).default;
-      const canvas = await html2canvas(frontCaptureRef.current, {
-        useCORS: true,
-        allowTaint: false,
-        backgroundColor: null,
-        scale: 2.5,
-        logging: false,
+      await exportLevelCardPng({
+        player,
+        activeTier,
+        displayedOvr,
+        badgeIds: displayedBadges.map((b) => b.meta.id),
       });
-      const link = document.createElement('a');
-      const safeName = player.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      link.download = `dlob-card-${safeName}-${activeTier.toLowerCase()}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
     } catch (err) {
       console.error('Failed to export card PNG:', err);
       alert('Gagal menyimpan gambar kartu. Coba lagi ya!');
