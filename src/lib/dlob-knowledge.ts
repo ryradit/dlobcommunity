@@ -600,7 +600,8 @@ CARA HITUNG REVENUE PER CABANG:
 REVENUE CHART DI DASHBOARD:
 - Grafik pendapatan dikelompokkan berdasarkan match_date (bukan paid_at)
 - Hanya menghitung pembayaran dengan status "paid"
-- Ditampilkan per bulan di halaman admin dashboard masing-masing cabang
+- DLOB Pusat: ditampilkan per bulan di halaman admin dashboard
+- DLBC Cikupa: menggunakan Stacked Bar Chart (rincian Biaya Lapangan vs Biaya Kok) dengan toggle "Per Sesi" (10 sesi mabar terakhir + rata-rata per sesi, jumlah pemain & match di tooltip) dan "Bulanan" (otomatis mulai dari bulan pertama DLBC aktif tanpa bulan kosong pra-launching)
 
 CARA MELIHAT TOTAL PENDAPATAN:
 - Dashboard admin → grafik revenue → pilih filter bulan
