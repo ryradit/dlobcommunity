@@ -3,20 +3,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  ArrowDownAZ,
   Award,
   Check,
   ChevronLeft,
   ChevronRight,
   Crown,
-  Flame,
   Grid3X3,
-  Layers,
+  RotateCw,
   Search,
   Share2,
-  SkipForward,
   Sparkles,
   Trophy,
-  Undo2,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -35,12 +33,11 @@ import {
 } from '@/lib/levelPollingConfig';
 
 type BranchFilter = 'all' | 'dlob-pusat' | 'dlob-cikupa';
-type ActiveTab = 'vote' | 'gallery' | 'tierlist';
-type GalleryLayout = 'spotlight' | 'grid';
+type ActiveTab = 'list' | 'tierlist';
+type SortMode = 'alpha' | 'ovr';
 
 const LIGHT_WAVE_INTERVAL_SEC = 60;
 const VOTER_KEY_STORAGE = 'dlob_level_poll_voter_key';
-const SKIPPED_STORAGE = 'dlob_level_poll_skipped_ids';
 
 function getOrCreateVoterKey(): string {
   if (typeof window === 'undefined') return '';
@@ -65,34 +62,30 @@ export default function LevelPollingPublicPage() {
   });
   const [loading, setLoading] = useState(true);
   const [branchFilter, setBranchFilter] = useState<BranchFilter>('all');
-  const [activeTab, setActiveTab] = useState<ActiveTab>('vote');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('list');
+  const [sortMode, setSortMode] = useState<SortMode>('alpha');
 
-  // Voter identity & progress
+  // List filter & search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [tierFilter, setTierFilter] = useState<'ALL' | DisplayTier>('ALL');
+  const [letterFilter, setLetterFilter] = useState<string>('ALL');
+
+  // Voter identity & self-assessment state
   const [voterKey, setVoterKey] = useState('');
-  const [mySelfVote, setMySelfVote] = useState<{ targetMemberId: string; tier: PollTier } | null>(null);
+  const [mySelfVote, setMySelfVote] = useState<{ targetMemberId: string; tier: PollTier } | null>(
+    null
+  );
   const [showSelfModal, setShowSelfModal] = useState(false);
   const [selfSelectedPlayerId, setSelfSelectedPlayerId] = useState('');
   const [selfSearch, setSelfSearch] = useState('');
   const [savingSelf, setSavingSelf] = useState(false);
 
-  // Vote Deck state
-  const [skippedIds, setSkippedIds] = useState<Set<string>>(new Set());
+  // Selected player card modal (Polling + 3D Flip + PNG/WA)
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [selectedBadge, setSelectedBadge] = useState<PollBadgeId | null>(null);
   const [hoveredTier, setHoveredTier] = useState<PollTier | null>(null);
-  const [deckJumpQuery, setDeckJumpQuery] = useState('');
-  const [pinnedDeckPlayerId, setPinnedDeckPlayerId] = useState<string | null>(null);
-  const [voteHistory, setVoteHistory] = useState<string[]>([]);
-  const [flyDirection, setFlyDirection] = useState<'right' | 'left'>('right');
   const [submittingVote, setSubmittingVote] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-
-  // Gallery & Tier List state
-  const [galleryLayout, setGalleryLayout] = useState<GalleryLayout>('spotlight');
-  const [galleryTierFilter, setGalleryTierFilter] = useState<'ALL' | DisplayTier>('ALL');
-  const [gallerySearch, setGallerySearch] = useState('');
-  const [galleryVisibleCount, setGalleryVisibleCount] = useState(24);
-  const [spotlightIndex, setSpotlightIndex] = useState(0);
-  const [inspectedPlayer, setInspectedPlayer] = useState<PollPlayerCardData | null>(null);
 
   // 60-Second Synchronized Traveling Light Wave Clock
   const [lightWaveKey, setLightWaveKey] = useState(0);
@@ -115,22 +108,13 @@ export default function LevelPollingPublicPage() {
 
   useEffect(() => {
     setVoterKey(getOrCreateVoterKey());
-    try {
-      const rawSkipped = window.localStorage.getItem(SKIPPED_STORAGE);
-      if (rawSkipped) {
-        const parsed = JSON.parse(rawSkipped);
-        if (Array.isArray(parsed)) setSkippedIds(new Set(parsed));
-      }
-    } catch {
-      // ignore storage errors
-    }
   }, []);
 
   // 60-second automatic light-wave scheduler + initial welcome sweep
   useEffect(() => {
     const initialTimer = setTimeout(() => {
       triggerLightWave();
-    }, 1600);
+    }, 1500);
 
     const countdownInterval = setInterval(() => {
       setSecondsToNextWave((prev) => {
@@ -199,53 +183,90 @@ export default function LevelPollingPublicPage() {
     }
   }, [user?.id, selfSelectedPlayerId]);
 
-  // Smart voting queue
-  const deckQueue = useMemo(() => {
-    const selfId = user?.id || mySelfVote?.targetMemberId || null;
-    const unvoted = players.filter((p) => {
-      if (selfId && p.id === selfId) return false;
-      if (p.myVote) return false;
-      if (skippedIds.has(p.id)) return false;
+  // Alphabetical & Searchable list of players
+  const filteredPlayers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = players.filter((p) => {
+      if (tierFilter !== 'ALL' && p.consensusTier !== tierFilter) return false;
+      if (q && !p.name.toLowerCase().includes(q)) return false;
+      if (letterFilter !== 'ALL') {
+        const firstChar = p.name.trim().charAt(0).toUpperCase();
+        if (firstChar !== letterFilter) return false;
+      }
       return true;
     });
 
-    const ordered = [...unvoted].sort((a, b) => {
-      if (Boolean(b.avatarUrl) !== Boolean(a.avatarUrl)) return b.avatarUrl ? 1 : -1;
-      if (b.totalMatches !== a.totalMatches) return b.totalMatches - a.totalMatches;
-      if (b.totalVotes !== a.totalVotes) return b.totalVotes - a.totalVotes;
-      return a.name.localeCompare(b.name);
-    });
-
-    if (pinnedDeckPlayerId) {
-      const pinned = players.find((p) => p.id === pinnedDeckPlayerId);
-      if (pinned) {
-        return [pinned, ...ordered.filter((p) => p.id !== pinned.id)];
-      }
+    if (sortMode === 'alpha') {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name, 'id'));
     }
-    return ordered;
-  }, [players, skippedIds, user?.id, mySelfVote?.targetMemberId, pinnedDeckPlayerId]);
 
-  const activeDeckPlayer = deckQueue[0] || null;
-  const nextDeckPlayers = deckQueue.slice(1, 3);
+    return [...list].sort((a, b) => {
+      if ((b.ovr || 0) !== (a.ovr || 0)) return (b.ovr || 0) - (a.ovr || 0);
+      if (b.totalVotes !== a.totalVotes) return b.totalVotes - a.totalVotes;
+      return a.name.localeCompare(b.name, 'id');
+    });
+  }, [players, searchQuery, tierFilter, letterFilter, sortMode]);
+
+  // Available starting letters for the A–Z quick filter bar
+  const availableLetters = useMemo(() => {
+    const set = new Set<string>();
+    players.forEach((p) => {
+      const ch = p.name.trim().charAt(0).toUpperCase();
+      if (ch && /[A-Z]/.test(ch)) set.add(ch);
+    });
+    return Array.from(set).sort();
+  }, [players]);
+
   const myVotedCount = useMemo(() => players.filter((p) => Boolean(p.myVote)).length, [players]);
 
-  const deckJumpSuggestions = useMemo(() => {
-    const q = deckJumpQuery.trim().toLowerCase();
-    if (!q) return [];
-    const selfId = user?.id || mySelfVote?.targetMemberId || null;
-    return players
-      .filter((p) => p.id !== selfId && p.name.toLowerCase().includes(q))
-      .slice(0, 6);
-  }, [deckJumpQuery, players, user?.id, mySelfVote?.targetMemberId]);
+  const selectedPlayer = useMemo(
+    () => (selectedPlayerId ? players.find((p) => p.id === selectedPlayerId) || null : null),
+    [players, selectedPlayerId]
+  );
 
+  const selectedPlayerIndex = useMemo(() => {
+    if (!selectedPlayerId) return -1;
+    return filteredPlayers.findIndex((p) => p.id === selectedPlayerId);
+  }, [filteredPlayers, selectedPlayerId]);
+
+  const openPlayerModal = useCallback((player: PollPlayerCardData) => {
+    setSelectedPlayerId(player.id);
+    setSelectedBadge(player.myVote?.badge || null);
+    setHoveredTier(null);
+  }, []);
+
+  const stepSelectedPlayer = useCallback(
+    (delta: number) => {
+      if (filteredPlayers.length === 0 || selectedPlayerIndex === -1) return;
+      const nextIdx = (selectedPlayerIndex + delta + filteredPlayers.length) % filteredPlayers.length;
+      const nextPlayer = filteredPlayers[nextIdx];
+      setSelectedPlayerId(nextPlayer.id);
+      setSelectedBadge(nextPlayer.myVote?.badge || null);
+      setHoveredTier(null);
+    },
+    [filteredPlayers, selectedPlayerIndex]
+  );
+
+  // Keyboard navigation inside modal
+  useEffect(() => {
+    if (!selectedPlayerId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedPlayerId(null);
+      else if (e.key === 'ArrowRight') stepSelectedPlayer(1);
+      else if (e.key === 'ArrowLeft') stepSelectedPlayer(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedPlayerId, stepSelectedPlayer]);
+
+  // Cast vote inside the player card modal
   const handleCastVote = async (tier: PollTier) => {
-    if (!activeDeckPlayer || submittingVote) return;
-    const target = activeDeckPlayer;
-    const badgeToSubmit = selectedBadge;
+    if (!selectedPlayer || submittingVote) return;
+    const target = selectedPlayer;
+    const isSelf = Boolean(user?.id && user.id === target.id);
+    const badgeToSubmit = isSelf ? null : selectedBadge;
 
     setSubmittingVote(true);
-    setFlyDirection('right');
-
     try {
       const {
         data: { session },
@@ -267,7 +288,7 @@ export default function LevelPollingPublicPage() {
           branchId: target.branchId,
           tier,
           badge: badgeToSubmit,
-          isSelfVote: false,
+          isSelfVote: isSelf,
         }),
       });
 
@@ -275,25 +296,21 @@ export default function LevelPollingPublicPage() {
       if (!res.ok) throw new Error(json.error || 'Gagal menyimpan suara');
 
       const badgeMeta = getBadgeMeta(badgeToSubmit);
-      showToast(
-        `${target.name} → ${getTierMeta(tier).label}${badgeMeta ? ` ${badgeMeta.emoji}` : ''}`
-      );
+      if (isSelf) {
+        setMySelfVote({ targetMemberId: target.id, tier });
+        showToast(`Tebakan dirimu (${target.name}): ${getTierMeta(tier).label} tersimpan!`);
+      } else {
+        showToast(
+          `${target.name} → ${getTierMeta(tier).label}${badgeMeta ? ` ${badgeMeta.emoji}` : ''}`
+        );
+        setPlayers((prev) =>
+          prev.map((p) =>
+            p.id === target.id ? { ...p, myVote: { tier, badge: badgeToSubmit } } : p
+          )
+        );
+      }
 
-      setVoteHistory((prev) => [target.id, ...prev.slice(0, 19)]);
-      setPinnedDeckPlayerId(null);
-      setSelectedBadge(null);
       setHoveredTier(null);
-
-      setPlayers((prev) =>
-        prev.map((p) =>
-          p.id === target.id
-            ? {
-                ...p,
-                myVote: { tier, badge: badgeToSubmit },
-              }
-            : p
-        )
-      );
       await fetchPollingData(true);
     } catch (err: any) {
       showToast(err?.message || 'Gagal menyimpan suara');
@@ -302,56 +319,7 @@ export default function LevelPollingPublicPage() {
     }
   };
 
-  const handleSkipPlayer = () => {
-    if (!activeDeckPlayer) return;
-    setFlyDirection('left');
-    const targetId = activeDeckPlayer.id;
-    setPinnedDeckPlayerId(null);
-    setSelectedBadge(null);
-    setHoveredTier(null);
-    setVoteHistory((prev) => [targetId, ...prev.slice(0, 19)]);
-    setSkippedIds((prev) => {
-      const next = new Set(prev);
-      next.add(targetId);
-      try {
-        window.localStorage.setItem(SKIPPED_STORAGE, JSON.stringify(Array.from(next)));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
-
-  const handleUndo = () => {
-    if (voteHistory.length === 0) return;
-    const [lastId, ...rest] = voteHistory;
-    setVoteHistory(rest);
-    setSkippedIds((prev) => {
-      if (!prev.has(lastId)) return prev;
-      const next = new Set(prev);
-      next.delete(lastId);
-      try {
-        window.localStorage.setItem(SKIPPED_STORAGE, JSON.stringify(Array.from(next)));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-    setPinnedDeckPlayerId(lastId);
-    const prevPlayer = players.find((p) => p.id === lastId);
-    setSelectedBadge(prevPlayer?.myVote?.badge || null);
-  };
-
-  const handleResetSkipped = () => {
-    setSkippedIds(new Set());
-    try {
-      window.localStorage.removeItem(SKIPPED_STORAGE);
-    } catch {
-      // ignore
-    }
-    showToast('Daftar pemain yang dilewati sudah di-reset!');
-  };
-
+  // Submit Self-Assessment modal
   const handleSaveSelfTier = async (tier: PollTier) => {
     const target = players.find((p) => p.id === selfSelectedPlayerId);
     if (!target || savingSelf) return;
@@ -391,35 +359,6 @@ export default function LevelPollingPublicPage() {
     }
   };
 
-  const galleryPlayers = useMemo(() => {
-    const q = gallerySearch.trim().toLowerCase();
-    return players.filter((p) => {
-      if (galleryTierFilter !== 'ALL' && p.consensusTier !== galleryTierFilter) return false;
-      if (q && !p.name.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [players, galleryTierFilter, gallerySearch]);
-
-  useEffect(() => {
-    setSpotlightIndex(0);
-    setGalleryVisibleCount(24);
-  }, [galleryTierFilter, gallerySearch, branchFilter]);
-
-  useEffect(() => {
-    if (activeTab !== 'gallery' || galleryLayout !== 'spotlight' || galleryPlayers.length === 0) {
-      return;
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') {
-        setSpotlightIndex((i) => (i + 1) % galleryPlayers.length);
-      } else if (e.key === 'ArrowLeft') {
-        setSpotlightIndex((i) => (i - 1 + galleryPlayers.length) % galleryPlayers.length);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [activeTab, galleryLayout, galleryPlayers.length]);
-
   const badgeAwards = useMemo(() => {
     return POLL_BADGES.map((b) => {
       let winner: PollPlayerCardData | null = null;
@@ -440,11 +379,12 @@ export default function LevelPollingPublicPage() {
       typeof window !== 'undefined'
         ? `${window.location.origin}/level-polling`
         : 'https://www.dlobcommunity.com/level-polling';
-    const text = `🏸 *POLLING LEVEL PEMAIN DLOB & DLBC!*\n\nYuk ikutan voting seru-seruan tentuin Tier kartu FIFA teman-teman mabar (S / A / B / C / Fun) + kasih julukan (⚡ Smash Petir, 🧱 Tembok, 🎯 Raja Netting, 🔥 Carry, 😂 Hype Man)!\n\nCek kartu kamu & langsung vote di sini (cuma 30 detik):\n${url}`;
+    const text = `🏸 *POLLING LEVEL PEMAIN DLOB & DLBC!*\n\nYuk cari nama teman mabar kamu lalu klik kartunya buat voting Tier FIFA (S / A / B / C / Fun) + kasih 1-tap badge julukan (⚡ Smash Petir, 🧱 Tembok, 🎯 Raja Netting, 🔥 Carry, 😂 Hype Man)!\n\nLangsung pilih kartu & vote di sini:\n${url}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
   const formattedCountdown = `0:${String(secondsToNextWave).padStart(2, '0')}`;
+  const isSelectedSelf = Boolean(selectedPlayer && user?.id && user.id === selectedPlayer.id);
 
   return (
     <main className="min-h-[100dvh] bg-gradient-to-b from-[#eff7ff] via-white to-[#f2f8ff] text-zinc-950 pb-24 relative overflow-x-clip">
@@ -455,7 +395,7 @@ export default function LevelPollingPublicPage() {
             initial={{ opacity: 0, y: 24, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.95 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-[#1e5cb3] border border-sky-300/60 text-xs font-bold text-white shadow-[0_14px_34px_rgba(36,116,199,0.45)] backdrop-blur-md flex items-center gap-2 whitespace-nowrap"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-5 py-2.5 rounded-full bg-[#1e5cb3] border border-sky-300/60 text-xs font-bold text-white shadow-[0_14px_34px_rgba(36,116,199,0.45)] backdrop-blur-md flex items-center gap-2 whitespace-nowrap"
           >
             <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
             <span>{toastMsg}</span>
@@ -464,10 +404,9 @@ export default function LevelPollingPublicPage() {
       </AnimatePresence>
 
       {/* ================================================================ */}
-      {/* BRIGHT SKY-BLUE & WHITE HERO BANNER (MATCHING HOMEPAGE HERO)     */}
+      {/* BRIGHT SKY-BLUE & WHITE HERO BANNER                              */}
       {/* ================================================================ */}
       <section className="relative pt-24 sm:pt-28 pb-16 sm:pb-20 overflow-hidden bg-[#2474c7]">
-        {/* Pure Sky Background Texture Matching HeroSection */}
         <div
           className="absolute inset-0 bg-cover bg-center opacity-85"
           style={{
@@ -476,12 +415,10 @@ export default function LevelPollingPublicPage() {
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#1d62b5]/55 via-[#2474c7]/40 to-[#2474c7]/90" />
 
-        {/* Soft Bright Decorative Orbs */}
         <div className="pointer-events-none absolute -top-24 right-1/4 w-[420px] h-[420px] rounded-full bg-yellow-300/20 blur-3xl" />
         <div className="pointer-events-none absolute bottom-0 left-1/4 w-[380px] h-[380px] rounded-full bg-cyan-300/25 blur-3xl" />
 
         <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-4">
-          {/* Top Pills */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/95 text-[#1d5eb0] text-[11px] font-mono font-extrabold uppercase tracking-wider shadow-md">
               <Crown className="w-3.5 h-3.5 text-amber-500" />
@@ -495,24 +432,24 @@ export default function LevelPollingPublicPage() {
               title="Cahaya kilau otomatis berjalan di antara kartu setiap 1 menit — klik untuk lihat sekarang"
               className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-[11px] font-mono font-bold text-white backdrop-blur-md transition-colors cursor-pointer shadow-sm"
             >
-              <Sparkles className={`w-3.5 h-3.5 text-yellow-200 ${railPulseActive ? 'animate-spin' : ''}`} />
+              <Sparkles
+                className={`w-3.5 h-3.5 text-yellow-200 ${railPulseActive ? 'animate-spin' : ''}`}
+              />
               <span>Kilau Kartu · {formattedCountdown}</span>
             </button>
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.05] text-white drop-shadow-[0_4px_16px_rgba(12,48,99,0.38)]">
-            Polling Level{' '}
-            <span className="text-yellow-300">Warga DLOB!</span>
+            Polling Level <span className="text-yellow-300">Warga DLOB!</span>
           </h1>
 
           <p className="text-sm sm:text-base text-sky-50/95 font-medium leading-relaxed max-w-2xl mx-auto drop-shadow-[0_2px_8px_rgba(12,48,99,0.28)]">
-            Nilai level teman mabar kamu lewat deck kartu gaya FIFA — pilih tier{' '}
-            <span className="font-extrabold text-yellow-200">S / A / B / C / Fun</span>, tambah 1 tap{' '}
-            <span className="font-extrabold text-emerald-200">badge julukan</span>, lalu lihat kartu
-            koleksinya &amp; share ke grup WA!
+            Cari &amp; klik kartu pemain yang ingin kamu nilai — pilih tier{' '}
+            <span className="font-extrabold text-yellow-200">S / A / B / C / Fun</span> + 1 tap{' '}
+            <span className="font-extrabold text-emerald-200">badge julukan</span>, lalu flip kartu
+            untuk cek detail &amp; share ke grup WA!
           </p>
 
-          {/* Compact Live Metrics & Hero Action Pills */}
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
             <div className="flex items-center gap-3.5 px-4 py-2 rounded-full bg-white/15 border border-white/35 backdrop-blur-md text-xs font-mono text-white shadow-sm">
               <span>
@@ -550,21 +487,19 @@ export default function LevelPollingPublicPage() {
           </div>
         </div>
 
-        {/* Clean Curved Bottom Edge into White/Sky Canvas */}
         <div className="pointer-events-none absolute -bottom-px inset-x-0 h-8 bg-[#eff7ff] rounded-t-[2rem]" />
       </section>
 
       {/* ================================================================ */}
-      {/* MAIN CONTENT CONTAINER                                           */}
+      {/* MAIN CONTENT CONTAINER (WIDE FOR 6-PER-ROW COLLECTIBLE GRID)     */}
       {/* ================================================================ */}
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-4">
-        {/* NAVIGATION TABS & BRANCH FILTER BAR */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-2.5 rounded-2xl bg-white border border-sky-100 shadow-[0_12px_36px_-12px_rgba(36,116,199,0.2)]">
-          {/* Primary Mode Tabs */}
-          <div className="flex items-center gap-1.5 w-full sm:w-auto">
+      <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 -mt-4">
+        {/* TOP NAVIGATION & BRANCH FILTER BAR */}
+        <div className="flex flex-col md:flex-row items-center justify-between gap-3 p-2.5 rounded-2xl bg-white border border-sky-100 shadow-[0_12px_36px_-12px_rgba(36,116,199,0.2)]">
+          {/* Mode Tabs */}
+          <div className="flex items-center gap-1.5 w-full md:w-auto">
             {[
-              { id: 'vote' as const, label: 'Vote Kartu', icon: Flame },
-              { id: 'gallery' as const, label: 'Galeri Kartu', icon: Layers },
+              { id: 'list' as const, label: 'Daftar Kartu Pemain (A–Z)', icon: Grid3X3 },
               { id: 'tierlist' as const, label: 'Tier List & Awards', icon: Trophy },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -574,7 +509,7 @@ export default function LevelPollingPublicPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                  className={`flex-1 md:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[#2474c7] text-white shadow-md shadow-[#2474c7]/25'
                       : 'text-slate-600 hover:text-[#2474c7] hover:bg-sky-50'
@@ -588,7 +523,7 @@ export default function LevelPollingPublicPage() {
           </div>
 
           {/* Branch Filter Pills */}
-          <div className="flex items-center gap-1 w-full sm:w-auto justify-center bg-sky-50/80 p-1 rounded-xl border border-sky-100">
+          <div className="flex items-center gap-1 w-full md:w-auto justify-center bg-sky-50/80 p-1 rounded-xl border border-sky-100">
             {[
               { id: 'all' as const, label: 'Semua Cabang' },
               { id: 'dlob-pusat' as const, label: 'DLOB Pusat' },
@@ -597,7 +532,10 @@ export default function LevelPollingPublicPage() {
               <button
                 key={b.id}
                 type="button"
-                onClick={() => setBranchFilter(b.id)}
+                onClick={() => {
+                  setBranchFilter(b.id);
+                  setLetterFilter('ALL');
+                }}
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
                   branchFilter === b.id
                     ? b.id === 'dlob-cikupa'
@@ -618,513 +556,215 @@ export default function LevelPollingPublicPage() {
         {/* LOADING STATE                                                    */}
         {/* ================================================================ */}
         {loading ? (
-          <div className="mt-16 flex flex-col items-center justify-center gap-4">
-            <div className="w-[295px] h-[430px] rounded-[24px] bg-sky-100/80 border border-sky-200 animate-pulse" />
-            <p className="text-xs font-mono text-[#2474c7] font-semibold">
-              Memuat kartu member DLOB &amp; DLBC...
-            </p>
+          <div className="mt-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <div
+                key={i}
+                className="w-full h-[288px] rounded-[18px] bg-sky-100/80 border border-sky-200 animate-pulse"
+              />
+            ))}
           </div>
-        ) : activeTab === 'vote' ? (
+        ) : activeTab === 'list' ? (
           /* ================================================================ */
-          /* TAB 1: MODE VOTE — CARD DECK + 1-TAP JULUKAN BADGE               */
+          /* TAB 1: ALPHABETICAL 6-PER-ROW COLLECTIBLE FIFA CARD GRID         */
           /* ================================================================ */
-          <section className="mt-8 max-w-2xl mx-auto">
-            {/* Progress + Quick Search Jump */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-5">
-              <div className="flex items-center gap-2.5 text-xs text-slate-600">
-                <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono font-bold">
-                  {myVotedCount} Dinilai
-                </span>
-                <span className="font-mono font-medium">· Sisa {deckQueue.length} kartu</span>
-              </div>
+          <section className="mt-6 space-y-5">
+            {/* Search, Sort, Tier Filter & My Progress Toolbar */}
+            <div className="p-4 rounded-2xl bg-white border border-sky-100 shadow-sm space-y-3.5">
+              <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3 justify-between">
+                {/* Search Input */}
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-[#2474c7] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      if (e.target.value.trim()) setLetterFilter('ALL');
+                    }}
+                    placeholder="Cari nama pemain (misal: Abdul, Edi, Wahyu)..."
+                    className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-sky-50/70 border border-sky-200 text-xs sm:text-sm text-zinc-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#2474c7] focus:ring-2 focus:ring-sky-200"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-zinc-800 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
 
-              {/* Quick Jump to any specific member */}
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-sky-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={deckJumpQuery}
-                  onChange={(e) => setDeckJumpQuery(e.target.value)}
-                  placeholder="Cari nama teman buat dinilai..."
-                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-sky-200 text-xs text-zinc-900 placeholder-slate-400 shadow-xs focus:outline-none focus:border-[#2474c7] focus:ring-2 focus:ring-sky-200"
-                />
-                {deckJumpSuggestions.length > 0 && (
-                  <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl bg-white border border-sky-200 shadow-xl overflow-hidden z-40">
-                    {deckJumpSuggestions.map((p) => (
+                {/* Tier Filter Pills + Sort Toggle + Progress Counter */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                    {(
+                      [
+                        { id: 'ALL', label: 'Semua' },
+                        { id: 'S', label: 'S' },
+                        { id: 'A', label: 'A' },
+                        { id: 'B', label: 'B' },
+                        { id: 'C', label: 'C' },
+                        { id: 'FUN', label: 'Fun' },
+                        { id: 'UNRATED', label: 'Baru' },
+                      ] as Array<{ id: 'ALL' | DisplayTier; label: string }>
+                    ).map((item) => (
                       <button
-                        key={p.id}
+                        key={item.id}
                         type="button"
-                        onClick={() => {
-                          setPinnedDeckPlayerId(p.id);
-                          setSelectedBadge(p.myVote?.badge || null);
-                          setDeckJumpQuery('');
-                        }}
-                        className="w-full px-3 py-2 text-left text-xs hover:bg-sky-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                        onClick={() => setTierFilter(item.id)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition-colors cursor-pointer whitespace-nowrap ${
+                          tierFilter === item.id
+                            ? 'bg-[#2474c7] text-white border-[#2474c7] shadow-2xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-[#2474c7] hover:text-[#2474c7]'
+                        }`}
                       >
-                        <span className="font-bold text-zinc-900 truncate">{p.name}</span>
-                        <span className="text-[10px] font-mono font-semibold text-[#2474c7] shrink-0">
-                          {p.myVote
-                            ? `Sudah: ${p.myVote.tier}`
-                            : p.branchId === 'dlob-cikupa'
-                            ? 'DLBC'
-                            : 'DLOB'}
-                        </span>
+                        {item.label}
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
-            </div>
 
-            {activeDeckPlayer ? (
-              <div className="flex flex-col items-center">
-                {/* 3D Stacked Deck Stage with 60s Traveling Light Beam Across Stacked Cards */}
-                <div className="relative w-full flex items-center justify-center py-6 min-h-[470px] sm:min-h-[505px] rounded-[2rem] bg-gradient-to-b from-sky-100/70 via-white to-blue-50/70 border border-sky-200/80 shadow-[0_18px_50px_-18px_rgba(36,116,199,0.22)] overflow-hidden">
-                  {/* Luminous Traveling Energy Rail Behind the Card Stack (fires every 60s) */}
-                  <div className="pointer-events-none absolute left-4 right-4 top-1/2 -translate-y-1/2 h-[3px] bg-sky-200/70 overflow-hidden rounded-full">
-                    {railPulseActive && (
-                      <div
-                        className="dlob-rail-beam h-full w-1/2 rounded-full"
-                        style={{
-                          background:
-                            'linear-gradient(90deg, transparent, #38BDF8, #FFFFFF, #F59E0B, transparent)',
-                          boxShadow: '0 0 22px rgba(36,116,199,0.85)',
-                        }}
-                      />
-                    )}
-                  </div>
-
-                  {/* Back Peeking Cards (Card 3 & Card 2) — light wave hits them in stagger */}
-                  {nextDeckPlayers[1] && (
-                    <div className="pointer-events-none absolute opacity-45 scale-[0.86] translate-x-10 sm:translate-x-16 rotate-[6deg] transition-all duration-500">
-                      <LevelPlayerCard
-                        player={nextDeckPlayers[1]}
-                        flippable={false}
-                        isVoteDeckCard
-                        size="lg"
-                        lightWaveKey={lightWaveKey}
-                        lightWaveDelayMs={340}
-                      />
-                    </div>
-                  )}
-
-                  {nextDeckPlayers[0] && (
-                    <div className="pointer-events-none absolute opacity-65 scale-[0.93] -translate-x-8 sm:-translate-x-14 -rotate-[4deg] transition-all duration-500">
-                      <LevelPlayerCard
-                        player={nextDeckPlayers[0]}
-                        flippable={false}
-                        isVoteDeckCard
-                        size="lg"
-                        lightWaveKey={lightWaveKey}
-                        lightWaveDelayMs={170}
-                      />
-                    </div>
-                  )}
-
-                  {/* Top Active Card */}
-                  <AnimatePresence mode="popLayout" custom={flyDirection}>
-                    <motion.div
-                      key={activeDeckPlayer.id}
-                      initial={{ opacity: 0, scale: 0.92, y: 24 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={{
-                        opacity: 0,
-                        x: flyDirection === 'right' ? 240 : -240,
-                        rotate: flyDirection === 'right' ? 14 : -14,
-                        scale: 0.9,
-                      }}
-                      transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-                      className="relative z-20"
-                    >
-                      <LevelPlayerCard
-                        player={activeDeckPlayer}
-                        previewTier={hoveredTier || activeDeckPlayer.myVote?.tier || null}
-                        previewBadge={selectedBadge}
-                        flippable={false}
-                        isVoteDeckCard
-                        size="lg"
-                        lightWaveKey={lightWaveKey}
-                        lightWaveDelayMs={0}
-                      />
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
-
-                {/* VOTING CONTROLS DOCK (BRIGHT WHITE & COLORFUL) */}
-                <div className="w-full mt-5 p-5 rounded-3xl bg-white border border-sky-100 shadow-[0_14px_40px_-14px_rgba(36,116,199,0.2)] space-y-4">
-                  {/* STEP 1 (OPTIONAL 1-TAP): BADGE JULUKAN */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2.5">
-                      <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2474c7]">
-                        1. Opsional · 1 Tap Badge Julukan
-                      </span>
-                      {selectedBadge && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedBadge(null)}
-                          className="text-[11px] font-mono font-semibold text-slate-400 hover:text-zinc-900 cursor-pointer"
-                        >
-                          Hapus badge
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap gap-2 justify-center">
-                      {POLL_BADGES.map((badge) => {
-                        const active = selectedBadge === badge.id;
-                        return (
-                          <button
-                            key={badge.id}
-                            type="button"
-                            onClick={() => setSelectedBadge(active ? null : badge.id)}
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
-                              active
-                                ? `${badge.colorClass} ring-2 ring-[#2474c7]/40 scale-[1.04] shadow-md`
-                                : badge.lightChipClass
-                            }`}
-                          >
-                            <span>{badge.emoji}</span>
-                            <span>{badge.shortLabel}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* STEP 2 (1-TAP VOTE): CHOOSE TIER */}
-                  <div className="pt-3.5 border-t border-slate-100">
-                    <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 mb-3 text-center">
-                      2. Tap Level{' '}
-                      <span className="text-zinc-950">{activeDeckPlayer.name}</span> (Langsung
-                      Simpan &amp; Lanjut)
-                    </p>
-                    <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5">
-                      {[...POLL_TIERS].reverse().map((t) => {
-                        const isPreviousPick = activeDeckPlayer.myVote?.tier === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            disabled={submittingVote}
-                            onMouseEnter={() => setHoveredTier(t.id)}
-                            onMouseLeave={() => setHoveredTier(null)}
-                            onClick={() => handleCastVote(t.id)}
-                            className={`group relative flex flex-col items-center justify-center py-3 px-1 rounded-2xl bg-gradient-to-b ${t.buttonBg} font-black shadow-md transition-all hover:scale-[1.05] hover:shadow-lg active:scale-95 disabled:opacity-50 cursor-pointer ${
-                              isPreviousPick ? `ring-2 ${t.buttonActiveRing}` : ''
-                            }`}
-                          >
-                            <span className="font-mono text-base sm:text-lg leading-none">
-                              {t.shortLabel}
-                            </span>
-                            <span className="text-[9px] sm:text-[10px] font-bold opacity-90 mt-1 truncate max-w-full px-0.5">
-                              {t.id === 'S'
-                                ? 'Boss'
-                                : t.id === 'A'
-                                ? 'Gacor'
-                                : t.id === 'B'
-                                ? 'Solid'
-                                : t.id === 'C'
-                                ? 'Naik'
-                                : 'Cardio'}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Secondary Deck Actions: Undo & Skip */}
-                  <div className="flex items-center justify-between pt-2.5 border-t border-slate-100">
+                  {/* Sort Toggle (A-Z default vs Highest OVR) */}
+                  <div className="flex items-center bg-sky-50 p-1 rounded-xl border border-sky-200/80">
                     <button
                       type="button"
-                      onClick={handleUndo}
-                      disabled={voteHistory.length === 0}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 hover:text-zinc-950 hover:bg-slate-100 disabled:opacity-30 transition-colors cursor-pointer"
+                      onClick={() => setSortMode('alpha')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                        sortMode === 'alpha'
+                          ? 'bg-white text-[#2474c7] shadow-2xs'
+                          : 'text-slate-500 hover:text-zinc-900'
+                      }`}
                     >
-                      <Undo2 className="w-3.5 h-3.5" />
-                      Kembali
+                      <ArrowDownAZ className="w-3.5 h-3.5" />
+                      <span>A–Z</span>
                     </button>
-
                     <button
                       type="button"
-                      onClick={handleSkipPlayer}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-[#2474c7] hover:bg-sky-50 bg-sky-50/70 border border-sky-200/80 transition-colors cursor-pointer"
+                      onClick={() => setSortMode('ovr')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                        sortMode === 'ovr'
+                          ? 'bg-white text-[#2474c7] shadow-2xs'
+                          : 'text-slate-500 hover:text-zinc-900'
+                      }`}
                     >
-                      <span>Lewati (Belum pernah main bareng)</span>
-                      <SkipForward className="w-3.5 h-3.5" />
+                      <Trophy className="w-3 h-3" />
+                      <span>Top OVR</span>
                     </button>
                   </div>
+
+                  <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-mono font-bold">
+                    {myVotedCount} Dinilai Kamu
+                  </span>
                 </div>
               </div>
-            ) : (
-              /* Completed All Cards in Queue */
-              <div className="my-12 p-8 rounded-3xl bg-white border border-sky-100 shadow-lg text-center space-y-4">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-100 border border-emerald-200 flex items-center justify-center mx-auto">
-                  <Check className="w-7 h-7 text-emerald-600" />
-                </div>
-                <h2 className="text-xl font-black text-zinc-950">Semua Kartu Sudah Kamu Cek!</h2>
-                <p className="text-sm text-slate-600 max-w-md mx-auto">
-                  Keren! Kamu sudah menilai <strong className="text-zinc-950">{myVotedCount}</strong>{' '}
-                  pemain. Sekarang yuk lihat koleksi kartu hasil konsensus warga DLOB &amp; bagikan ke
-                  grup WA!
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+
+              {/* A–Z Quick Alphabet Filter Strip */}
+              <div className="flex items-center gap-1 overflow-x-auto pt-2.5 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setLetterFilter('ALL')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-extrabold transition-colors cursor-pointer shrink-0 ${
+                    letterFilter === 'ALL'
+                      ? 'bg-[#2474c7] text-white'
+                      : 'bg-sky-50/70 text-slate-600 hover:bg-sky-100'
+                  }`}
+                >
+                  SEMUA ({players.length})
+                </button>
+                {availableLetters.map((letter) => (
                   <button
+                    key={letter}
                     type="button"
-                    onClick={() => setActiveTab('gallery')}
-                    className="px-5 py-2.5 rounded-xl bg-[#2474c7] text-white font-black text-xs hover:bg-[#1d5eb0] shadow-md transition-colors cursor-pointer"
-                  >
-                    Lihat Galeri Kartu
-                  </button>
-                  {skippedIds.size > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleResetSkipped}
-                      className="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#2474c7] border border-sky-200 font-bold text-xs transition-colors cursor-pointer"
-                    >
-                      Tampilkan Lagi {skippedIds.size} yang Dilewati
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </section>
-        ) : activeTab === 'gallery' ? (
-          /* ================================================================ */
-          /* TAB 2: GALERI KARTU — SPOTLIGHT & GRID WITH 60s LIGHT RAIL       */
-          /* ================================================================ */
-          <section className="mt-8 space-y-6">
-            {/* Filter & View Switcher Toolbar */}
-            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-              {/* Tier Filters */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-                {(
-                  [
-                    { id: 'ALL', label: 'Semua' },
-                    { id: 'S', label: 'Tier S' },
-                    { id: 'A', label: 'Tier A' },
-                    { id: 'B', label: 'Tier B' },
-                    { id: 'C', label: 'Tier C' },
-                    { id: 'FUN', label: 'Fun' },
-                    { id: 'UNRATED', label: 'Baru' },
-                  ] as Array<{ id: 'ALL' | DisplayTier; label: string }>
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setGalleryTierFilter(item.id)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap border transition-colors cursor-pointer ${
-                      galleryTierFilter === item.id
-                        ? 'bg-[#2474c7] text-white border-[#2474c7] shadow-sm'
-                        : 'bg-white text-slate-600 border-sky-200/80 hover:border-[#2474c7] hover:text-[#2474c7]'
+                    onClick={() => {
+                      setLetterFilter(letterFilter === letter ? 'ALL' : letter);
+                      setSearchQuery('');
+                    }}
+                    className={`w-7 h-7 rounded-lg text-[11px] font-mono font-extrabold flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                      letterFilter === letter
+                        ? 'bg-[#2474c7] text-white shadow-xs'
+                        : 'bg-slate-50 text-slate-600 hover:bg-sky-100 hover:text-[#2474c7]'
                     }`}
                   >
-                    {item.label}
+                    {letter}
                   </button>
                 ))}
               </div>
+            </div>
 
-              {/* Search + Layout Toggle */}
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1 md:w-56">
-                  <Search className="w-3.5 h-3.5 text-sky-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={gallerySearch}
-                    onChange={(e) => setGallerySearch(e.target.value)}
-                    placeholder="Cari kartu pemain..."
-                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-sky-200 text-xs text-zinc-900 placeholder-slate-400 focus:outline-none focus:border-[#2474c7]"
+            {/* Info Header & Traveling 60s Light Rail Above the 6-Column Grid */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-600 px-1">
+                <span>
+                  Menampilkan <strong className="text-zinc-950">{filteredPlayers.length}</strong>{' '}
+                  kartu pemain · <span className="text-[#2474c7] font-semibold">Klik kartu mana saja untuk memberi polling</span>
+                </span>
+                {(searchQuery || tierFilter !== 'ALL' || letterFilter !== 'ALL') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setTierFilter('ALL');
+                      setLetterFilter('ALL');
+                    }}
+                    className="text-xs font-bold text-[#2474c7] hover:underline cursor-pointer"
+                  >
+                    Reset Filter
+                  </button>
+                )}
+              </div>
+
+              {/* Luminous 60s Traveling Light Rail */}
+              <div className="pointer-events-none h-[3px] w-full bg-sky-100 rounded-full overflow-hidden">
+                {railPulseActive && (
+                  <div
+                    className="dlob-rail-beam h-full w-1/3"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, transparent, #2474C7, #38BDF8, #F59E0B, transparent)',
+                      boxShadow: '0 0 18px rgba(36,116,199,0.75)',
+                    }}
                   />
-                </div>
-
-                <div className="flex items-center bg-white p-1 rounded-xl border border-sky-200 shrink-0 shadow-2xs">
-                  <button
-                    type="button"
-                    onClick={() => setGalleryLayout('spotlight')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer ${
-                      galleryLayout === 'spotlight'
-                        ? 'bg-[#2474c7] text-white'
-                        : 'text-slate-600 hover:text-[#2474c7]'
-                    }`}
-                    title="Mode Panggung 3D"
-                  >
-                    <Layers className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Stage</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGalleryLayout('grid')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-extrabold flex items-center gap-1 cursor-pointer ${
-                      galleryLayout === 'grid'
-                        ? 'bg-[#2474c7] text-white'
-                        : 'text-slate-600 hover:text-[#2474c7]'
-                    }`}
-                    title="Mode Grid Koleksi"
-                  >
-                    <Grid3X3 className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Grid</span>
-                  </button>
-                </div>
+                )}
               </div>
             </div>
 
-            {galleryPlayers.length === 0 ? (
-              <div className="py-16 text-center rounded-3xl bg-white border border-sky-100 text-sm text-slate-500">
-                Tidak ada pemain yang cocok dengan filter ini.
-              </div>
-            ) : galleryLayout === 'spotlight' ? (
-              /* SPOTLIGHT 3-CARD INTERACTIVE STAGE WITH BRIGHT SKY GRADIENT & TRAVELING LIGHT BEAM */
-              <div className="relative py-10 sm:py-14 rounded-[2rem] bg-gradient-to-br from-[#dceeff] via-white to-[#e6f7f1] border border-sky-200/80 shadow-[0_20px_50px_-20px_rgba(36,116,199,0.28)] overflow-hidden">
-                {/* Luminous Horizontal Beam Rail Connecting the 3 Cards (fires every 60s) */}
-                <div className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] bg-sky-200/80 overflow-hidden">
-                  {railPulseActive && (
-                    <div
-                      className="dlob-rail-beam h-full w-1/3"
-                      style={{
-                        background:
-                          'linear-gradient(90deg, transparent, #2474C7, #FFFFFF, #F59E0B, transparent)',
-                        boxShadow: '0 0 24px rgba(36,116,199,0.85)',
-                      }}
-                    />
-                  )}
-                </div>
-
-                <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-8 px-4">
-                  {/* Left Neighbor Card */}
-                  {galleryPlayers.length > 1 && (
-                    <div
-                      onClick={() =>
-                        setSpotlightIndex(
-                          (spotlightIndex - 1 + galleryPlayers.length) % galleryPlayers.length
-                        )
-                      }
-                      className="hidden md:block opacity-70 hover:opacity-95 scale-[0.82] -rotate-[5deg] transition-all duration-300 cursor-pointer"
-                    >
-                      <LevelPlayerCard
-                        player={
-                          galleryPlayers[
-                            (spotlightIndex - 1 + galleryPlayers.length) % galleryPlayers.length
-                          ]
-                        }
-                        flippable={false}
-                        size="md"
-                        lightWaveKey={lightWaveKey}
-                        lightWaveDelayMs={0}
-                      />
-                    </div>
-                  )}
-
-                  {/* Center Active Spotlight Card (Flippable 3D!) */}
-                  <div className="relative z-20">
-                    <LevelPlayerCard
-                      player={galleryPlayers[spotlightIndex]}
-                      flippable={true}
-                      size="lg"
-                      lightWaveKey={lightWaveKey}
-                      lightWaveDelayMs={180}
-                    />
-                  </div>
-
-                  {/* Right Neighbor Card */}
-                  {galleryPlayers.length > 2 && (
-                    <div
-                      onClick={() =>
-                        setSpotlightIndex((spotlightIndex + 1) % galleryPlayers.length)
-                      }
-                      className="hidden md:block opacity-70 hover:opacity-95 scale-[0.82] rotate-[5deg] transition-all duration-300 cursor-pointer"
-                    >
-                      <LevelPlayerCard
-                        player={galleryPlayers[(spotlightIndex + 1) % galleryPlayers.length]}
-                        flippable={false}
-                        size="md"
-                        lightWaveKey={lightWaveKey}
-                        lightWaveDelayMs={360}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* Stage Navigation Controls */}
-                <div className="relative z-20 mt-8 flex items-center justify-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSpotlightIndex(
-                        (spotlightIndex - 1 + galleryPlayers.length) % galleryPlayers.length
-                      )
-                    }
-                    className="p-2.5 rounded-full bg-white hover:bg-sky-50 border border-sky-200 text-[#2474c7] shadow-md transition-colors cursor-pointer"
-                    aria-label="Kartu sebelumnya"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <div className="text-center">
-                    <p className="text-xs font-mono font-bold text-zinc-900">
-                      {spotlightIndex + 1} / {galleryPlayers.length}
-                    </p>
-                    <p className="text-[10px] font-medium text-slate-500 mt-0.5">
-                      Tap kartu tengah untuk Flip 3D · Simpan PNG · Share WA
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSpotlightIndex((spotlightIndex + 1) % galleryPlayers.length)
-                    }
-                    className="p-2.5 rounded-full bg-white hover:bg-sky-50 border border-sky-200 text-[#2474c7] shadow-md transition-colors cursor-pointer"
-                    aria-label="Kartu berikutnya"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </div>
+            {/* 6-COLUMN COLLECTIBLE FIFA CARD GRID (2 -> 3 -> 4 -> 5 -> 6 per row) */}
+            {filteredPlayers.length === 0 ? (
+              <div className="py-16 text-center rounded-3xl bg-white border border-sky-100 space-y-2">
+                <p className="text-sm font-bold text-zinc-800">
+                  Pemain &ldquo;{searchQuery}&rdquo; tidak ditemukan
+                </p>
+                <p className="text-xs text-slate-500">
+                  Coba ubah kata kunci pencarian atau pilih tab &ldquo;Semua Cabang&rdquo;.
+                </p>
               </div>
             ) : (
-              /* GRID KOLEKSI VIEW WITH SEQUENTIAL 60s TRAVELING LIGHT WAVE */
-              <div className="space-y-6">
-                <div className="relative">
-                  <div className="pointer-events-none h-[3px] w-full bg-sky-100 rounded-full overflow-hidden mb-6">
-                    {railPulseActive && (
-                      <div
-                        className="dlob-rail-beam h-full w-1/3"
-                        style={{
-                          background:
-                            'linear-gradient(90deg, transparent, #2474C7, #38BDF8, #F59E0B, transparent)',
-                        }}
-                      />
-                    )}
-                  </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+                {filteredPlayers.map((player, idx) => {
+                  // Stagger left-to-right across the 6 cards per row, rippling gently down rows
+                  const col = idx % 6;
+                  const row = Math.floor(idx / 6);
+                  const waveDelay = col * 145 + (row % 5) * 90;
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 place-items-center">
-                    {galleryPlayers.slice(0, galleryVisibleCount).map((p, idx) => (
-                      <LevelPlayerCard
-                        key={p.id}
-                        player={p}
-                        flippable={true}
-                        size="md"
-                        lightWaveKey={lightWaveKey}
-                        lightWaveDelayMs={(idx % 12) * 165}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {galleryVisibleCount < galleryPlayers.length && (
-                  <div className="flex justify-center pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setGalleryVisibleCount((c) => c + 24)}
-                      className="px-6 py-2.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-xs font-extrabold text-[#2474c7] shadow-sm transition-colors cursor-pointer"
-                    >
-                      Tampilkan Lebih Banyak ({galleryPlayers.length - galleryVisibleCount} tersisa)
-                    </button>
-                  </div>
-                )}
+                  return (
+                    <LevelPlayerCard
+                      key={player.id}
+                      player={player}
+                      size="grid"
+                      flippable={false}
+                      lightWaveKey={lightWaveKey}
+                      lightWaveDelayMs={waveDelay}
+                      onCardClick={() => openPlayerModal(player)}
+                    />
+                  );
+                })}
               </div>
             )}
           </section>
         ) : (
           /* ================================================================ */
-          /* TAB 3: PAPAN TIER LIST & DLOB AWARDS (BRIGHT COLORFUL EDITION)   */
+          /* TAB 2: PAPAN TIER LIST & DLOB AWARDS                             */
           /* ================================================================ */
           <section className="mt-8 space-y-8">
             {/* DLOB Awards Spotlight */}
@@ -1141,7 +781,7 @@ export default function LevelPollingPublicPage() {
                     key={badge.id}
                     type="button"
                     disabled={!winner}
-                    onClick={() => winner && setInspectedPlayer(winner)}
+                    onClick={() => winner && openPlayerModal(winner)}
                     className={`p-4 rounded-2xl border text-left transition-all shadow-sm hover:shadow-md disabled:opacity-70 cursor-pointer ${badge.lightChipClass}`}
                   >
                     <div className="flex items-center justify-between">
@@ -1169,18 +809,19 @@ export default function LevelPollingPublicPage() {
                   Papan Tier Konsensus Warga
                 </h2>
                 <span className="text-[11px] font-mono text-slate-500">
-                  Klik nama pemain untuk buka kartu FIFA-nya
+                  Klik nama pemain untuk buka kartu &amp; vote
                 </span>
               </div>
 
               {POLL_TIERS.map((tier) => {
-                const tierPlayers = players.filter((p) => p.consensusTier === tier.id);
+                const tierPlayers = players
+                  .filter((p) => p.consensusTier === tier.id)
+                  .sort((a, b) => a.name.localeCompare(b.name, 'id'));
                 return (
                   <div
                     key={tier.id}
                     className={`rounded-2xl border overflow-hidden flex flex-col sm:flex-row shadow-sm ${tier.rowTintBg}`}
                   >
-                    {/* Tier Label Column */}
                     <div
                       className="sm:w-48 p-4 flex sm:flex-col items-center sm:items-start justify-between sm:justify-center gap-1 shrink-0 text-white"
                       style={{
@@ -1200,11 +841,11 @@ export default function LevelPollingPublicPage() {
                       </div>
                     </div>
 
-                    {/* Players List in Tier */}
                     <div className="flex-1 p-3.5 bg-white/75 flex flex-wrap gap-2 items-center">
                       {tierPlayers.length === 0 ? (
                         <span className="text-xs text-slate-400 italic px-2">
-                          Belum ada pemain masuk {tier.label} — yuk mulai voting!
+                          Belum ada pemain masuk {tier.label} — klik kartu di daftar untuk mulai
+                          voting!
                         </span>
                       ) : (
                         tierPlayers.map((p) => {
@@ -1213,7 +854,7 @@ export default function LevelPollingPublicPage() {
                             <button
                               key={p.id}
                               type="button"
-                              onClick={() => setInspectedPlayer(p)}
+                              onClick={() => openPlayerModal(p)}
                               className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full bg-white hover:bg-sky-50 border border-slate-200 hover:border-[#2474c7]/50 shadow-2xs transition-all cursor-pointer"
                             >
                               {p.avatarUrl ? (
@@ -1257,7 +898,249 @@ export default function LevelPollingPublicPage() {
       </div>
 
       {/* ================================================================ */}
-      {/* MODAL 1: SELF-ASSESSMENT ("TEBAK LEVEL DIRI SENDIRI")            */}
+      {/* MODAL 1: PLAYER POLLING & 3D FLIP CARD MODAL (ON CARD CLICK)     */}
+      {/* ================================================================ */}
+      <AnimatePresence>
+        {selectedPlayer && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSelectedPlayerId(null)}
+            className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0, y: 16 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.94, opacity: 0, y: 12 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-4xl rounded-[2rem] bg-gradient-to-br from-[#eff7ff] via-white to-[#f0fdf8] border border-sky-200/90 shadow-2xl p-4 sm:p-7 my-auto"
+            >
+              {/* Modal Top Bar: Prev / Position / Close */}
+              <div className="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-sky-100">
+                <div className="flex items-center gap-2">
+                  {filteredPlayers.length > 1 && selectedPlayerIndex !== -1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => stepSelectedPlayer(-1)}
+                        className="p-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-[#2474c7] shadow-2xs transition-colors cursor-pointer"
+                        title="Pemain sebelumnya (←)"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stepSelectedPlayer(1)}
+                        className="p-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-[#2474c7] shadow-2xs transition-colors cursor-pointer"
+                        title="Pemain berikutnya (→)"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                  <div className="pl-1">
+                    <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#2474c7]">
+                      Polling Kartu Pemain
+                      {selectedPlayerIndex !== -1
+                        ? ` · ${selectedPlayerIndex + 1} / ${filteredPlayers.length}`
+                        : ''}
+                    </p>
+                    <h2 className="text-base sm:text-lg font-black text-zinc-950 leading-tight">
+                      {selectedPlayer.name}
+                    </h2>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedPlayerId(null)}
+                  className="p-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-500 hover:text-zinc-950 transition-colors cursor-pointer"
+                  aria-label="Tutup"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* 2-Column Content: Large Flippable FIFA Card (Left) + Voting Controls (Right) */}
+              <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 sm:gap-8 items-center">
+                {/* Left: Large 3D Flippable FIFA Card */}
+                <div className="flex flex-col items-center gap-2.5">
+                  <LevelPlayerCard
+                    player={selectedPlayer}
+                    previewTier={hoveredTier}
+                    previewBadge={selectedBadge}
+                    flippable={true}
+                    isVoteModalPreview={Boolean(hoveredTier)}
+                    size="lg"
+                    lightWaveKey={lightWaveKey}
+                    lightWaveDelayMs={0}
+                  />
+                  <p className="text-[11px] font-mono text-slate-500 flex items-center gap-1.5">
+                    <RotateCw className="w-3 h-3 text-[#2474c7]" />
+                    Tap kartu untuk balik 3D (Detail Suara · Simpan PNG · Share WA)
+                  </p>
+                </div>
+
+                {/* Right: Polling Panel */}
+                <div className="space-y-5">
+                  {/* Status Banner if user already voted */}
+                  {selectedPlayer.myVote && !isSelectedSelf && (
+                    <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>
+                          Kamu sudah memilih{' '}
+                          <strong>{getTierMeta(selectedPlayer.myVote.tier).label}</strong>
+                          {selectedPlayer.myVote.badge
+                            ? ` + ${getBadgeMeta(selectedPlayer.myVote.badge)?.emoji} ${
+                                getBadgeMeta(selectedPlayer.myVote.badge)?.shortLabel
+                              }`
+                            : ''}
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-mono text-emerald-700">Bisa diubah</span>
+                    </div>
+                  )}
+
+                  {isSelectedSelf && (
+                    <div className="p-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-[#1d5eb0] font-semibold">
+                      Ini adalah kartumu sendiri! Pilihanmu di bawah akan tersimpan sebagai{' '}
+                      <strong>Tebakan Level Diri Sendiri</strong> (tidak ikut dihitung ke rata-rata
+                      suara warga).
+                    </div>
+                  )}
+
+                  {/* Step 1: Optional 1-Tap Julukan Badge */}
+                  {!isSelectedSelf && (
+                    <div className="p-4 rounded-2xl bg-white border border-sky-100 shadow-xs space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#2474c7]">
+                          1. Opsional · 1 Tap Badge Julukan
+                        </span>
+                        {selectedBadge && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedBadge(null)}
+                            className="text-[11px] font-mono font-semibold text-slate-400 hover:text-zinc-900 cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {POLL_BADGES.map((badge) => {
+                          const active = selectedBadge === badge.id;
+                          return (
+                            <button
+                              key={badge.id}
+                              type="button"
+                              onClick={() => setSelectedBadge(active ? null : badge.id)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer active:scale-95 ${
+                                active
+                                  ? `${badge.colorClass} ring-2 ring-[#2474c7]/40 scale-[1.03] shadow-sm`
+                                  : badge.lightChipClass
+                              }`}
+                            >
+                              <span>{badge.emoji}</span>
+                              <span>{badge.shortLabel}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Step 2: 1-Tap Tier Selection */}
+                  <div className="p-4 rounded-2xl bg-white border border-sky-100 shadow-xs space-y-3">
+                    <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-600">
+                      {isSelectedSelf
+                        ? 'Pilih Level Versi Diri Sendiri'
+                        : `2. Pilih Level untuk ${selectedPlayer.name}`}
+                    </p>
+
+                    <div className="grid grid-cols-5 gap-2">
+                      {[...POLL_TIERS].reverse().map((t) => {
+                        const isPicked = isSelectedSelf
+                          ? mySelfVote?.tier === t.id
+                          : selectedPlayer.myVote?.tier === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            disabled={submittingVote}
+                            onMouseEnter={() => setHoveredTier(t.id)}
+                            onMouseLeave={() => setHoveredTier(null)}
+                            onClick={() => handleCastVote(t.id)}
+                            className={`flex flex-col items-center justify-center py-3 px-1 rounded-2xl bg-gradient-to-b ${t.buttonBg} font-black shadow-md transition-all hover:scale-[1.05] active:scale-95 disabled:opacity-50 cursor-pointer ${
+                              isPicked ? `ring-2 ring-offset-2 ${t.buttonActiveRing}` : ''
+                            }`}
+                          >
+                            <span className="font-mono text-base sm:text-lg leading-none">
+                              {t.shortLabel}
+                            </span>
+                            <span className="text-[9px] font-bold opacity-90 mt-1 truncate max-w-full px-0.5">
+                              {t.id === 'S'
+                                ? 'Boss'
+                                : t.id === 'A'
+                                ? 'Gacor'
+                                : t.id === 'B'
+                                ? 'Solid'
+                                : t.id === 'C'
+                                ? 'Naik'
+                                : 'Cardio'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Tier Legend Hints */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                      {POLL_TIERS.map((t) => (
+                        <div key={t.id} className="flex items-center gap-1.5">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: t.accentHex }}
+                          />
+                          <strong className="text-zinc-800">{t.shortLabel}:</strong>
+                          <span className="truncate">{t.tagline}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Quick Next Player Footer */}
+                  {filteredPlayers.length > 1 && selectedPlayerIndex !== -1 && (
+                    <div className="flex items-center justify-between pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlayerId(null)}
+                        className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
+                      >
+                        Kembali ke Daftar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stepSelectedPlayer(1)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2474c7] hover:bg-[#1d5eb0] text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer"
+                      >
+                        <span>Pemain Berikutnya</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ================================================================ */}
+      {/* MODAL 2: SELF-ASSESSMENT ("TEBAK LEVEL DIRI SENDIRI")            */}
       {/* ================================================================ */}
       <AnimatePresence>
         {showSelfModal && (
@@ -1311,7 +1194,8 @@ export default function LevelPollingPublicPage() {
                   className="w-full px-3 py-2 rounded-xl bg-white border border-sky-200 text-xs text-zinc-900 focus:outline-none focus:border-[#2474c7]"
                 >
                   <option value="">-- Pilih Nama Member --</option>
-                  {players
+                  {[...players]
+                    .sort((a, b) => a.name.localeCompare(b.name, 'id'))
                     .filter((p) =>
                       selfSearch.trim()
                         ? p.name.toLowerCase().includes(selfSearch.trim().toLowerCase())
@@ -1343,45 +1227,6 @@ export default function LevelPollingPublicPage() {
                   ))}
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ================================================================ */}
-      {/* MODAL 2: FULL CARD INSPECTOR (FROM TIER LIST / AWARDS)           */}
-      {/* ================================================================ */}
-      <AnimatePresence>
-        {inspectedPlayer && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setInspectedPlayer(null)}
-            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-md flex flex-col items-center justify-center p-4 gap-4"
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="flex flex-col items-center gap-4"
-            >
-              <LevelPlayerCard
-                player={inspectedPlayer}
-                flippable={true}
-                size="lg"
-                lightWaveKey={lightWaveKey}
-                lightWaveDelayMs={0}
-              />
-              <button
-                type="button"
-                onClick={() => setInspectedPlayer(null)}
-                className="px-5 py-2 rounded-full bg-white hover:bg-sky-50 border border-sky-200 text-xs font-extrabold text-[#2474c7] shadow-lg flex items-center gap-1.5 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-                Tutup
-              </button>
             </motion.div>
           </motion.div>
         )}
